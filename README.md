@@ -1,1 +1,25 @@
-# entur-sanntid-android
+# Entur sanntid for Android
+
+En selvstendig avgangstavle og startskjermwidget for norske buss- og togavganger. Android 12 eller nyere. Reiseoppsettet lagres på enheten.
+
+## Legg til en reise og en widget
+
+1. Åpne **Ny reise** og søk etter en holdeplass eller stasjon, for eksempel Hallset i Trondheim eller Bergen stasjon.
+2. Velg linjer og retninger. Gi reisen et navn, velg eventuelt en felles destinasjonstekst og sett tidsvindu i minutter.
+3. Hold fingeren på en ledig plass på Android-startskjermen, åpne **Widgeter** og legg til **Entur sanntid**.
+4. Velg en lagret reise. Hvis du vil vise en annen reise senere på dagen, velger du også den og setter byttetiden. Ved midnatt starter første reise på nytt. Klokkeslettet følger telefonens tidssone.
+5. Trykk **↻** for å hente ferske avganger. Vanlige oppdateringer, reisebytte og nedtoning kan bli forsinket av Android i bakgrunnen. Widgeten viser alltid når dataene sist ble hentet. Etter to minutter dempes gamle rader når widgeten får oppdatere. Du kan også velge å skjule dem.
+
+Avgangene innenfor tidsvinduet vises på hver sin rad. Førstkommende vises også utenfor vinduet. Alt som ventes mindre enn 100 sekunder etter førstkommende, regnes med i første gruppe. Neste stopp, stopp igjen og kartlenke hentes for førstkommende når data finnes. Det vises et tidsstempel for kartposisjonen i appen. Stopptelling kan være et anslag.
+
+## Bygg lokalt
+
+Bruk JDK 17 eller nyere og Android SDK med API 35.
+
+```sh
+./gradlew assembleDebug
+```
+
+APK-en fra Gradle ligger i `app/build/outputs/apk/debug/`. Versjon 0.1.0 er et testbygg. Det omfatter tidsstyrt reisebytte, lokal lagring av reiser og sist hentede tavle. GPS-basert reisebytte og forsinkelsesgraf er ute av første bygg.
+
+[Home Assistant-integrasjonen](https://github.com/trondtorsoe/sanntid-buss---ha-integrasjon) har eget repo. Inneholder data under [Norsk lisens for offentlige data (NLOD)](https://data.norge.no/nlod/no/2.0) tilgjengeliggjort av [Entur AS](https://developer.entur.no/apis/open). Applikasjonen filtrerer avganger og beregner forsinkelse fra dataene.

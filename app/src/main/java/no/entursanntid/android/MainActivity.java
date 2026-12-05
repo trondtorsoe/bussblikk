@@ -1,0 +1,333 @@
+package no.entursanntid.android;
+
+import android.app.*;
+import android.appwidget.AppWidgetManager;
+import android.content.*;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.*;
+import android.text.InputType;
+import android.view.*;
+import android.widget.*;
+import org.json.*;
+import java.util.*;
+import java.util.concurrent.*;
+
+public final class MainActivity extends Activity {
+    private static final int INK = 0xff172a3b, PAPER = 0xfff7f2e8, ACCENT = 0xfff0bd51;
+    private final ExecutorService io = Executors.newFixedThreadPool(2);
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private Store store;
+    private LinearLayout root;
+    private String activeId;
+    private String loadingId;
+    private boolean visible;
+    private final Runnable poll = () -> refresh(false);
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        store = new Store(this);
+        getWindow().setDecorFitsSystemWindows(false);
+        activeId = getIntent().getStringExtra("profile");
+        openMap(getIntent().getStringExtra(DeparturesWidget.MAP));
+        render(null);
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        visible = true;
+        refresh(false);
+    }
+
+    @Override protected void onStop() {
+        visible = false;
+        handler.removeCallbacks(poll);
+        super.onStop();
+    }
+
+    @Override protected void onDestroy() {
+        io.shutdownNow();
+        super.onDestroy();
+    }
+
+    private Store.Profile current() {
+        Store.Profile profile = activeId == null ? null : store.profile(activeId);
+        if (profile == null) {
+            List<Store.Profile> all = store.profiles();
+            profile = all.isEmpty() ? null : all.get(0);
+            activeId = profile == null ? null : profile.id();
+        }
+        return profile;
+    }
+
+    private void render(String status) {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(PAPER);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        View.OnApplyWindowInsetsListener insets = (v, i) -> {
+            android.graphics.Insets safe = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            v.setPadding(safe.left+dp(20), safe.top+dp(24), safe.right+dp(20), safe.bottom+dp(24));
+            return i;
+        };
+        root.setOnApplyWindowInsetsListener(insets);
+        scroll.addView(root);
+        setContentView(scroll);
+        root.requestApplyInsets();
+
+        LinearLayout mast = new LinearLayout(this);
+        mast.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(R.drawable.app_icon);
+        mast.addView(icon, new LinearLayout.LayoutParams(dp(54),dp(54)));
+        TextView heading = text("Entur sanntid", 29, INK, true);
+        heading.setPadding(dp(12),0,0,0);
+        mast.addView(heading);
+        root.addView(mast);
+        LinearLayout actions = new LinearLayout(this);
+        actions.addView(button("Ny reise",v -> search()));
+        actions.addView(button("Reiser",v -> choose()));
+        root.addView(actions);
+
+        Store.Profile profile = current();
+        if (profile == null) {
+            root.addView(text("Søk etter en holdeplass eller togstasjon og lagre reisen du vil følge.", 17, INK, false));
+            return;
+        }
+        TextView title = text(profile.title(),23,INK,true);
+        title.setPadding(0,dp(15),0,0);
+        root.addView(title);
+        root.addView(text(profile.stopName() + "  ·  " + profile.minutes() + " min",14,INK,false));
+        LinearLayout options = new LinearLayout(this);
+        options.addView(button("↻ Oppdater",v -> refresh(true)));
+        options.addView(button("Rediger",v -> loadConnections(new EnturClient.Stop(profile.stop(),profile.stopName()),profile)));
+        root.addView(options);
+        JSONObject board = store.board(profile.id());
+        long fetched = board == null ? 0 : board.optLong("fetched");
+        String age = fetched == 0 ? "Venter på avganger" : "Sist hentet " + DeparturesWidget.clock(fetched)
+                + (System.currentTimeMillis()-fetched >= DeparturesWidget.FRESH_MS ? " · kan være utdatert" : "");
+        root.addView(text(status == null ? age : status + " · " + age, 13, INK, false));
+        if (board == null) return;
+        JSONArray rows = board.optJSONArray("rows");
+        if (rows == null || rows.length()==0) {
+            root.addView(text("Ingen kommende avganger for de valgte linjene.",16,INK,false));
+            return;
+        }
+        boolean inFirst = true;
+        root.addView(text("Førstkommende",16,INK,true));
+        for (int i=0; i<rows.length(); i++) {
+            JSONObject row = rows.optJSONObject(i);
+            if (!row.optBoolean("group") && inFirst) {
+                root.addView(text("Deretter",16,INK,true));
+                inFirst = false;
+            }
+            root.addView(rowView(row));
+        }
+        TextView about = text("Data fra Entur AS · NLOD · versjon 0.1.0",12,INK,false);
+        about.setPadding(0,dp(17),0,0);
+        root.addView(about);
+    }
+
+    private View rowView(JSONObject row) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setPadding(dp(14),dp(12),dp(14),dp(12));
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(INK);
+        background.setCornerRadius(dp(16));
+        tile.setBackground(background);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1,-2);
+        params.setMargins(0,dp(7),0,dp(3));
+        tile.setLayoutParams(params);
+        LinearLayout top = new LinearLayout(this);
+        top.addView(text(row.optString("label"),17,PAPER,true),new LinearLayout.LayoutParams(0,-2,1));
+        top.addView(text(DeparturesWidget.arrivalLabel(row.optLong("arrival")),20,ACCENT,true));
+        tile.addView(top);
+        tile.addView(text(DeparturesWidget.detail(row),14,PAPER,false));
+        long until = row.optLong("arrival")-System.currentTimeMillis();
+        if (until >= 0) tile.addView(text("Om "+((until+59999)/60000)+" min",14,PAPER,false));
+        String map = row.optString("map");
+        if (!map.isEmpty()) {
+            TextView link = text("↗ Vis på kart · posisjon "+DeparturesWidget.clock(row.optLong("positionAt")),14,ACCENT,true);
+            link.setPadding(0,dp(8),0,dp(5));
+            link.setOnClickListener(v -> openMap(map));
+            tile.addView(link);
+        }
+        return tile;
+    }
+
+    private void refresh(boolean showLoading) {
+        handler.removeCallbacks(poll);
+        Store.Profile profile = current();
+        if (!visible || profile == null || profile.id().equals(loadingId)) return;
+        loadingId = profile.id();
+        if (showLoading) render("Henter fra Entur …");
+        io.execute(() -> {
+            JSONObject result = null;
+            try { result = new EnturClient().board(profile); }
+            catch (Exception ignored) { }
+            JSONObject board = result;
+            runOnUiThread(() -> {
+                if (profile.id().equals(loadingId)) loadingId = null;
+                if (isDestroyed()) return;
+                if (board != null && profile.equals(store.profile(profile.id()))) {
+                    store.saveBoard(profile.id(),board);
+                    redrawWidgets();
+                } else if (board != null && sameConfiguration(profile,store.profile(profile.id()))) {
+                    store.saveBoard(profile.id(),board);
+                    redrawWidgets();
+                }
+                if (!profile.id().equals(activeId)) return;
+                render(board == null ? "Kunne ikke hente nye data" : null);
+                JSONArray rows = board == null ? null : board.optJSONArray("rows");
+                JSONObject row = rows == null ? null : rows.optJSONObject(0);
+                long wait = row == null ? (board == null ? 60 : 900) : BoardRules.refreshSeconds(
+                        Math.max(0,(row.optLong("arrival")-System.currentTimeMillis())/1000),row.optBoolean("live"));
+                if (visible) handler.postDelayed(poll,Math.max(5,wait)*1000);
+            });
+        });
+    }
+
+    private boolean sameConfiguration(Store.Profile a, Store.Profile b) {
+        return b != null && a.stop().equals(b.stop()) && a.lines().toString().equals(b.lines().toString())
+                && a.destination().equals(b.destination()) && a.minutes()==b.minutes();
+    }
+
+    private void redrawWidgets() {
+        AppWidgetManager manager = AppWidgetManager.getInstance(this);
+        for (int id : manager.getAppWidgetIds(new ComponentName(this,DeparturesWidget.class)))
+            DeparturesWidget.draw(this,id,null);
+    }
+
+    private void choose() {
+        List<Store.Profile> all = store.profiles();
+        if (all.isEmpty()) { search(); return; }
+        String[] names = all.stream().map(Store.Profile::title).toArray(String[]::new);
+        new AlertDialog.Builder(this).setTitle("Lagrede reiser").setItems(names,(d,i) -> {
+            activeId=all.get(i).id();
+            render(null);
+            refresh(false);
+        }).setNeutralButton("Ny reise",(d,i)->search()).setNegativeButton("Lukk",null).show();
+    }
+
+    private void search() {
+        EditText input = new EditText(this);
+        input.setSingleLine();
+        input.setHint("Holdeplass eller stasjon");
+        new AlertDialog.Builder(this).setTitle("Søk hos Entur").setView(input)
+                .setNegativeButton("Avbryt",null).setPositiveButton("Søk",(d,n)-> {
+                    String query=input.getText().toString().trim();
+                    if (query.isEmpty()) return;
+                    ProgressDialog progress = ProgressDialog.show(this,null,"Søker etter stopp …",true,false);
+                    io.execute(() -> {
+                        try {
+                            List<EnturClient.Stop> stops = new EnturClient().search(query);
+                            runOnUiThread(() -> {
+                                if (isDestroyed()) return;
+                                progress.dismiss();
+                                if (stops.isEmpty()) { toast("Fant ingen stopp"); return; }
+                                new AlertDialog.Builder(this).setTitle("Velg stopp")
+                                        .setItems(stops.stream().map(EnturClient.Stop::name).toArray(String[]::new),
+                                                (dlg,i)->loadConnections(stops.get(i),null))
+                                        .setNegativeButton("Avbryt",null).show();
+                            });
+                        } catch (Exception error) { failed(progress,"Søket hos Entur feilet."); }
+                    });
+                }).show();
+    }
+
+    private void loadConnections(EnturClient.Stop stop, Store.Profile existing) {
+        ProgressDialog progress = ProgressDialog.show(this,null,"Henter linjer for neste uke …",true,false);
+        io.execute(() -> {
+            try {
+                List<EnturClient.Choice> routes = new EnturClient().choices(stop.id());
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    progress.dismiss();
+                    if (routes.isEmpty()) { toast("Ingen buss- eller togavganger funnet"); return; }
+                    boolean[] selected=new boolean[routes.size()];
+                    if (existing != null) for(int i=0;i<routes.size();i++)
+                        for(int j=0;j<existing.lines().length();j++)
+                            if(routes.get(i).key().equals(existing.lines().optString(j))) selected[i]=true;
+                    new AlertDialog.Builder(this).setTitle("Velg linjer og retninger")
+                            .setMultiChoiceItems(routes.stream().map(EnturClient.Choice::label).toArray(String[]::new),
+                                    selected,(d,i,checked)->selected[i]=checked)
+                            .setNegativeButton("Avbryt",null).setPositiveButton("Neste",(d,i)-> {
+                                JSONArray keys=new JSONArray();
+                                for(int j=0;j<routes.size();j++) if(selected[j]) keys.put(routes.get(j).key());
+                                if(keys.length()==0) { toast("Velg minst én linje"); return; }
+                                finishSetup(stop,existing,keys);
+                            }).show();
+                });
+            } catch (Exception error) { failed(progress,"Kunne ikke hente linjene fra Entur."); }
+        });
+    }
+
+    private void finishSetup(EnturClient.Stop stop, Store.Profile old, JSONArray keys) {
+        LinearLayout form=new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18),0,dp(18),0);
+        EditText name=field(form,"Navn på reisen",old==null?stop.name().split(", ",2)[0]:old.title(),false);
+        EditText dest=field(form,"Felles destinasjonstekst (valgfritt)",old==null?"":old.destination(),false);
+        EditText time=field(form,"Tidsvindu i minutter",old==null?"15":Integer.toString(old.minutes()),true);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Reiseoppsett").setView(form)
+                .setNegativeButton("Avbryt",null).setPositiveButton("Lagre",null).create();
+        if(old!=null) dialog.setButton(AlertDialog.BUTTON_NEUTRAL,"Slett",(d,w)->
+                new AlertDialog.Builder(this).setMessage("Slette denne lagrede reisen?")
+                        .setNegativeButton("Avbryt",null).setPositiveButton("Slett",(dd,ww)->{
+                            store.delete(old.id()); activeId=null; redrawWidgets(); render(null); refresh(false);
+                        }).show());
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            int minutes;
+            try { minutes=Integer.parseInt(time.getText().toString()); }
+            catch(NumberFormatException error){ time.setError("Skriv et antall minutter"); return; }
+            if(minutes<1 || minutes>1440){ time.setError("Velg fra 1 til 1440"); return; }
+            String title=name.getText().toString().trim();
+            if(title.isEmpty()) title=stop.name().split(", ",2)[0];
+            try {
+                String id=old==null?UUID.randomUUID().toString():old.id();
+                store.save(new Store.Profile(id,title,stop.id(),stop.name(),keys,dest.getText().toString().trim(),minutes));
+                activeId=id;
+                dialog.dismiss();
+                render(null);
+                refresh(true);
+            } catch (JSONException error) { toast("Kunne ikke lagre reisen"); }
+        });
+    }
+
+    private EditText field(LinearLayout form,String label,String value,boolean number){
+        form.addView(text(label,14,INK,true));
+        EditText field=new EditText(this);
+        field.setSingleLine();
+        if(number)field.setInputType(InputType.TYPE_CLASS_NUMBER);
+        field.setText(value);
+        form.addView(field);
+        return field;
+    }
+
+    private void failed(ProgressDialog progress,String message){
+        runOnUiThread(()->{if(!isDestroyed()){progress.dismiss();toast(message);}});
+    }
+
+    private void openMap(String url){
+        if(url==null || !url.startsWith("https://www.google.com/maps/search/?api=1&query="))return;
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
+        catch (ActivityNotFoundException e){ toast("Ingen app kan åpne kartlenken"); }
+    }
+
+    private Button button(String label,View.OnClickListener click){
+        Button button=new Button(this);button.setText(label);button.setAllCaps(false);button.setOnClickListener(click);return button;
+    }
+    private TextView text(String value,int size,int color,boolean bold){
+        TextView text=new TextView(this);
+        text.setText(value);text.setTextSize(size);text.setTextColor(color);
+        if(bold)text.setTypeface(null,Typeface.BOLD);
+        return text;
+    }
+    private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
+    private void toast(String value){Toast.makeText(this,value,Toast.LENGTH_SHORT).show();}
+}

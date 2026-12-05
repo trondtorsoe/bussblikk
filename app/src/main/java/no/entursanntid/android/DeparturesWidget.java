@@ -1,0 +1,150 @@
+package no.entursanntid.android;
+
+import android.app.*;
+import android.appwidget.*;
+import android.content.*;
+import android.net.Uri;
+import android.os.SystemClock;
+import android.view.View;
+import android.widget.RemoteViews;
+import org.json.*;
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+
+public final class DeparturesWidget extends AppWidgetProvider {
+    static final long FRESH_MS = 120_000;
+    static final String REFRESH = "no.entursanntid.android.REFRESH";
+    static final String EXPIRE = "no.entursanntid.android.EXPIRE";
+    static final String SWITCH = "no.entursanntid.android.SWITCH";
+    static final String MAP = "no.entursanntid.android.MAP";
+
+    @Override public void onUpdate(Context c, AppWidgetManager manager, int[] ids) {
+        for (int id : ids) {
+            draw(c, id, null);
+            WidgetRefresh.request(c, id);
+        }
+    }
+
+    @Override public void onReceive(Context c, Intent intent) {
+        String action = intent.getAction();
+        int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
+        if (id != -1 && REFRESH.equals(action)) {
+            draw(c, id, "Henter fra Entur …");
+            WidgetRefresh.request(c, id);
+        } else if (id != -1 && EXPIRE.equals(action)) {
+            draw(c, id, null);
+        } else if (id != -1 && SWITCH.equals(action)) {
+            draw(c, id, null);
+            WidgetRefresh.request(c, id);
+        } else super.onReceive(c, intent);
+    }
+
+    @Override public void onDeleted(Context c, int[] ids) {
+        Store store = new Store(c);
+        AlarmManager manager = c.getSystemService(AlarmManager.class);
+        for (int id : ids) {
+            store.removeWidget(id);
+            manager.cancel(event(c, id, EXPIRE));
+            manager.cancel(event(c, id, SWITCH));
+            WidgetRefresh.cancel(c, id);
+        }
+    }
+
+    static String active(Store.Schedule schedule) {
+        return schedule.active(LocalTime.now());
+    }
+
+    static PendingIntent event(Context c, int id, String action) {
+        Intent intent = new Intent(c, DeparturesWidget.class).setAction(action)
+                .setData(Uri.parse("entursanntid://widget/" + id + "/" + action))
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        return PendingIntent.getBroadcast(c, id, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static void draw(Context c, int id, String notice) {
+        Store store = new Store(c);
+        Store.Schedule schedule = store.schedule(id);
+        if (schedule == null) return;
+        Store.Profile profile = store.profile(active(schedule));
+        JSONObject board = profile == null ? null : store.board(profile.id());
+        long fetched = board == null ? 0 : board.optLong("fetched");
+        long now = System.currentTimeMillis();
+        boolean stale = fetched <= 0 || now - fetched >= FRESH_MS;
+        RemoteViews view = new RemoteViews(c.getPackageName(), R.layout.widget);
+        view.setTextViewText(R.id.title, profile == null ? "Velg reise" : profile.title());
+        String freshness = fetched == 0 ? "Trykk ↻ for å hente avganger"
+                : "Sist hentet " + clock(fetched) + (stale ? " · trykk ↻" : "");
+        if (notice != null) freshness = notice + (fetched == 0 ? "" : " · sist hentet " + clock(fetched));
+        view.setTextViewText(R.id.freshness, freshness);
+        view.setOnClickPendingIntent(R.id.refresh, event(c, id, REFRESH));
+        Intent open = new Intent(c, MainActivity.class).setData(Uri.parse("entursanntid://open/" + id));
+        if (profile != null) open.putExtra("profile", profile.id());
+        view.setOnClickPendingIntent(R.id.title, PendingIntent.getActivity(c, id, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        Intent rowsIntent = new Intent(c, MainActivity.class).setData(Uri.parse("entursanntid://rows/" + id));
+        view.setPendingIntentTemplate(R.id.departures, PendingIntent.getActivity(c, id, rowsIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE));
+
+        RemoteViews.RemoteCollectionItems.Builder items = new RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1);
+        JSONArray rows = board == null ? null : board.optJSONArray("rows");
+        if (rows != null && (!stale || !schedule.hide())) {
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject item = rows.optJSONObject(i);
+                if (item == null) continue;
+                if (!stale && item.optLong("arrival") < now) continue;
+                RemoteViews row = new RemoteViews(c.getPackageName(), R.layout.widget_row);
+                int primary = stale ? 0xff9AA8B4 : 0xffFFF8E7;
+                int secondary = stale ? 0xff9AA8B4 : 0xffBDD0DA;
+                row.setTextColor(R.id.route, primary);
+                row.setTextColor(R.id.detail, secondary);
+                row.setTextColor(R.id.time, stale ? secondary : 0xffFFCB60);
+                row.setTextColor(R.id.map, 0xffFFCB60);
+                row.setTextViewText(R.id.route, item.optString("label"));
+                row.setTextViewText(R.id.detail, detail(item));
+                row.setTextViewText(R.id.time, arrivalLabel(item.optLong("arrival"))
+                        + (stale ? "" : "\n" + Math.max(0, (item.optLong("arrival") - now + 59999) / 60000) + " min"));
+                row.setOnClickFillInIntent(R.id.row, new Intent().putExtra("profile", profile.id()));
+                String map = item.optString("map");
+                row.setViewVisibility(R.id.map, !stale && !map.isEmpty() ? View.VISIBLE : View.GONE);
+                if (!stale && !map.isEmpty()) row.setOnClickFillInIntent(R.id.map,
+                        new Intent().putExtra(MAP, map).putExtra("profile", profile.id()));
+                items.addItem(i, row);
+            }
+        }
+        view.setRemoteAdapter(R.id.departures, items.build());
+        AppWidgetManager.getInstance(c).updateAppWidget(id, view);
+
+        AlarmManager alarm = c.getSystemService(AlarmManager.class);
+        if (!stale) alarm.set(AlarmManager.ELAPSED_REALTIME,
+                SystemClock.elapsedRealtime() + Math.max(1, fetched + FRESH_MS - now), event(c, id, EXPIRE));
+        if (!schedule.second().isEmpty()) {
+            ZonedDateTime local = ZonedDateTime.now();
+            ZonedDateTime change = local.toLocalDate().atTime(schedule.change()).atZone(local.getZone());
+            ZonedDateTime midnight = local.toLocalDate().plusDays(1).atStartOfDay(local.getZone());
+            alarm.set(AlarmManager.RTC, (change.isAfter(local) ? change : midnight).toInstant().toEpochMilli(),
+                    event(c, id, SWITCH));
+        } else alarm.cancel(event(c, id, SWITCH));
+    }
+
+    static String clock(long millis) {
+        return Instant.ofEpochMilli(millis).atZone(BoardRules.OSLO).format(DateTimeFormatter.ofPattern("HH:mm"));
+    }
+
+    static String arrivalLabel(long millis) {
+        ZonedDateTime arrival = Instant.ofEpochMilli(millis).atZone(BoardRules.OSLO);
+        return arrival.toLocalDate().equals(LocalDate.now(BoardRules.OSLO)) ? clock(millis)
+                : arrival.format(DateTimeFormatter.ofPattern("dd.MM. HH:mm"));
+    }
+
+    static String detail(JSONObject row) {
+        String text = "Rutetid";
+        if (row.optBoolean("live")) {
+            long delay = row.optLong("delay");
+            text = delay == 0 ? "I rute" : (Math.abs(delay) < 60 ? Math.abs(delay) + " sek" :
+                    Math.round(Math.abs(delay) / 60.0) + " min") + (delay > 0 ? " forsinket" : " tidlig");
+        }
+        if (row.has("nextStop")) text += " · " + row.optString("nextStop") + " · " +
+                row.optInt("remaining") + " stopp" + (row.optBoolean("estimate") ? " (anslag)" : "");
+        return text;
+    }
+}
