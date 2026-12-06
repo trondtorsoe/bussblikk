@@ -24,6 +24,8 @@ public final class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Store store;
     private LinearLayout root;
+    private final Map<String, TextView> homeDepartures = new LinkedHashMap<>();
+    private final Set<String> loadingHome = new HashSet<>();
     private String activeId;
     private String loadingId;
     private static final int NEARBY_PERMISSION = 21;
@@ -99,6 +101,7 @@ public final class MainActivity extends Activity {
     }
 
     private void render(String status) {
+        homeDepartures.clear();
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(PAPER);
@@ -119,6 +122,10 @@ public final class MainActivity extends Activity {
         mast.setGravity(Gravity.CENTER_VERTICAL);
         ImageView icon = new ImageView(this);
         icon.setImageResource(R.drawable.app_icon);
+        icon.setContentDescription("Forside");
+        icon.setTooltipText("Forside");
+        setBorderlessBackground(icon);
+        icon.setOnClickListener(v -> showHome());
         mast.addView(icon, new LinearLayout.LayoutParams(dp(54),dp(54)));
         TextView heading = text(getString(R.string.app_name), 29, INK, true);
         heading.setPadding(dp(12),0,0,0);
@@ -175,11 +182,7 @@ public final class MainActivity extends Activity {
         menu.setElevation(dp(8));
         menu.setOutsideTouchable(true);
         if (activeId != null) {
-            addMenuItem(items, menu, android.R.drawable.ic_menu_revert, "Forside", () -> {
-                activeId = null;
-                handler.removeCallbacks(poll);
-                render(null);
-            });
+            addMenuItem(items, menu, android.R.drawable.ic_menu_revert, "Forside", this::showHome);
         }
         addMenuItem(items, menu, android.R.drawable.ic_menu_agenda, "Reiser", this::choose);
         addMenuItem(items, menu, android.R.drawable.ic_input_add, "Ny reise", this::search);
@@ -224,11 +227,73 @@ public final class MainActivity extends Activity {
         for (Store.Profile profile : all) {
             if (!profile.showOnHome()) continue;
             hasPinnedTrip = true;
-            root.addView(button(profile.title(), v -> openTrip(profile.id())));
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(12), dp(10), dp(12), dp(10));
+            setBorderlessBackground(card);
+            card.setOnClickListener(v -> openTrip(profile.id()));
+            card.setFocusable(true);
+            card.addView(text(profile.title(), 18, INK, true));
+            TextView departure = text(homeDeparture(store.board(profile.id()), false), 14, INK, false);
+            homeDepartures.put(profile.id(), departure);
+            card.addView(departure);
+            root.addView(card);
         }
         if (!hasPinnedTrip && !all.isEmpty()) {
             root.addView(text("Ingen reiser vises på forsiden. Velg en reise under Reiser for å endre valget.",
                     17, INK, false));
+        }
+    }
+
+    private void showHome() {
+        activeId = null;
+        render(null);
+        refresh(false);
+    }
+
+    private String homeDeparture(JSONObject board, boolean failed) {
+        if (board == null) return failed ? "Kunne ikke hente avganger" : "Henter avganger …";
+        long now = System.currentTimeMillis();
+        boolean stale = now - board.optLong("fetched") >= DeparturesWidget.FRESH_MS;
+        JSONArray rows = board.optJSONArray("rows");
+        if (rows != null) {
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.optJSONObject(i);
+                if (row == null) continue;
+                long time = DeparturesWidget.departureMillis(row);
+                if (time < now) continue;
+                return DeparturesWidget.departureLabel(time) + " · " + row.optString("label")
+                        + (stale || failed ? " · kan være utdatert" : "");
+            }
+        }
+        if (failed) return "Kunne ikke hente avganger";
+        return stale ? "Henter avganger …" : "Ingen kommende avganger";
+    }
+
+    private void refreshHome() {
+        for (Map.Entry<String, TextView> card : homeDepartures.entrySet()) {
+            String id = card.getKey();
+            JSONObject cached = store.board(id);
+            card.getValue().setText(homeDeparture(cached, false));
+            if (cached != null && System.currentTimeMillis() - cached.optLong("fetched") < DeparturesWidget.FRESH_MS) continue;
+            Store.Profile profile = store.profile(id);
+            if (profile == null || !loadingHome.add(id)) continue;
+            io.execute(() -> {
+                JSONObject result = null;
+                try { result = new EnturClient().board(profile); }
+                catch (Exception ignored) { }
+                JSONObject board = result;
+                runOnUiThread(() -> {
+                    loadingHome.remove(id);
+                    if (isDestroyed() || !sameConfiguration(profile, store.profile(id))) return;
+                    JSONObject current = store.board(id);
+                    if (board != null && (current == null || board.optLong("fetched") >= current.optLong("fetched"))) {
+                        store.saveBoard(id, board);
+                    }
+                    TextView departure = homeDepartures.get(id);
+                    if (departure != null) departure.setText(homeDeparture(store.board(id), board == null));
+                });
+            });
         }
     }
 
@@ -306,8 +371,13 @@ public final class MainActivity extends Activity {
 
     private void refresh(boolean showLoading) {
         handler.removeCallbacks(poll);
+        if (!visible) return;
         Store.Profile profile = current();
-        if (!visible || profile == null || profile.id().equals(loadingId)) return;
+        if (profile == null) {
+            refreshHome();
+            return;
+        }
+        if (profile.id().equals(loadingId)) return;
         loadingId = profile.id();
         if (showLoading) render("Henter fra Entur …");
         io.execute(() -> {
@@ -503,7 +573,7 @@ public final class MainActivity extends Activity {
         if(old!=null) dialog.setButton(AlertDialog.BUTTON_NEUTRAL,"Slett",(d,w)->
                 new AlertDialog.Builder(this).setMessage("Slette denne lagrede reisen?")
                         .setNegativeButton("Avbryt",null).setPositiveButton("Slett",(dd,ww)->{
-                            store.delete(old.id()); activeId=null; redrawWidgets(); render(null); refresh(false);
+                            store.delete(old.id()); redrawWidgets(); showHome();
                         }).show());
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
