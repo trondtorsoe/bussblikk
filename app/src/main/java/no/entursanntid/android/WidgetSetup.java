@@ -17,7 +17,7 @@ public final class WidgetSetup extends Activity {
         Store store = new Store(this);
         List<Store.Profile> profiles = store.profiles();
         if (profiles.isEmpty()) {
-            new AlertDialog.Builder(this).setMessage("Lagre en reise i Entur sanntid først.")
+            new AlertDialog.Builder(this).setMessage("Lagre en reise i Bussblikk først.")
                     .setPositiveButton("Åpne appen", (d, w) -> {
                         startActivity(new Intent(this, MainActivity.class));
                         finish();

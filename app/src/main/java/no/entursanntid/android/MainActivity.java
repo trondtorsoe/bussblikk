@@ -83,7 +83,7 @@ public final class MainActivity extends Activity {
         ImageView icon = new ImageView(this);
         icon.setImageResource(R.drawable.app_icon);
         mast.addView(icon, new LinearLayout.LayoutParams(dp(54),dp(54)));
-        TextView heading = text("Entur sanntid", 29, INK, true);
+        TextView heading = text(getString(R.string.app_name), 29, INK, true);
         heading.setPadding(dp(12),0,0,0);
         mast.addView(heading);
         root.addView(mast);
@@ -126,7 +126,7 @@ public final class MainActivity extends Activity {
             }
             root.addView(rowView(row));
         }
-        TextView about = text("Data fra Entur AS · NLOD · versjon 0.1.0",12,INK,false);
+        TextView about = text("Bussblikk er en uavhengig app utviklet av Trond Torsøe.\nSanntidsdata leveres av Entur AS (NLOD).\nVersjon 0.1.0",12,INK,false);
         about.setPadding(0,dp(17),0,0);
         root.addView(about);
     }
