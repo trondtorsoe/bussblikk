@@ -1,6 +1,6 @@
 # Bussblikk for Android
 
-Bussblikk er en uavhengig app utviklet av Trond Torsøe. Sanntidsdata leveres av Entur.
+Bussblikk er en gave til verden fra Trond Torsøe. Bussblikk er en uavhengig app. Sanntidsdata leveres av Entur.
 
 Appen er en avgangstavle og startskjermwidget for norske buss- og togavganger. Android 12 eller nyere. Reiseoppsettet lagres på enheten.
 
@@ -31,6 +31,6 @@ APK-en fra Gradle ligger i `app/build/outputs/apk/debug/`. Versjon 0.1.0 er et t
 
 ## Appoppdateringer
 
-Bussblikk sjekker etter en nyere, stabil GitHub-utgivelse i bakgrunnen når appen åpnes. Fra appversjon 0.1.1 får brukeren spørsmål om å laste ned en nyere APK når den er tilgjengelig.
+Bussblikk sjekker etter en nyere, stabil GitHub-utgivelse i bakgrunnen når appen åpnes. Fra appversjon 0.2.0 får brukeren spørsmål om å laste ned en nyere APK når den er tilgjengelig.
 
-Publiser utgivelsen med en tagg på formen `v0.1.2` og last opp APK-en som `Bussblikk-0.1.2.apk`. Taggen og APK-filnavnet må stemme med appens `versionName`. Øk også `versionCode` og bruk samme app-ID og signeringsnøkkel som i den installerte versjonen.
+Publiser utgivelsen med en tagg på formen `v0.2.1` og last opp APK-en som `Bussblikk-0.2.1.apk`. Taggen og APK-filnavnet må stemme med appens `versionName`. Øk også `versionCode` og bruk samme app-ID og signeringsnøkkel som i den installerte versjonen.

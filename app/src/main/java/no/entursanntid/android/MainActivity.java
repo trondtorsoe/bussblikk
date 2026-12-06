@@ -125,10 +125,24 @@ public final class MainActivity extends Activity {
         } else {
             renderTrip(profile, status);
         }
-        TextView about = text("Bussblikk er en uavhengig app utviklet av Trond Torsøe.\nSanntidsdata leveres av Entur AS (NLOD)."
-                + (installedVersion == null ? "" : "\nVersjon " + installedVersion),12,INK,false);
-        about.setPadding(0,dp(17),0,0);
-        root.addView(about);
+    }
+
+    private void showAbout() {
+        String version = installedVersion == null ? "" : "\n\nVersjon " + installedVersion;
+        new AlertDialog.Builder(this)
+                .setTitle("Om Bussblikk")
+                .setMessage("Bussblikk er en gave til verden fra Trond Torsøe.\n\n"
+                        + "Bussblikk er en uavhengig app. Sanntidsdata leveres av Entur AS (NLOD)."
+                        + version)
+                .setNegativeButton("Lukk", null)
+                .setPositiveButton("Åpne GitHub", (dialog, which) -> {
+                    Uri project = Uri.parse("https://github.com/trondtorsoe/entur-sanntid-android");
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, project));
+                    } catch (ActivityNotFoundException error) {
+                        toast("Ingen nettleser kan åpne GitHub");
+                    }
+                }).show();
     }
 
     private void showMenu(View anchor) {
@@ -151,6 +165,7 @@ public final class MainActivity extends Activity {
         }
         addMenuItem(items, menu, android.R.drawable.ic_menu_agenda, "Reiser", this::choose);
         addMenuItem(items, menu, android.R.drawable.ic_input_add, "Ny reise", this::search);
+        addMenuItem(items, menu, android.R.drawable.ic_menu_info_details, "Om Bussblikk", this::showAbout);
         menu.showAsDropDown(anchor, 0, dp(4), Gravity.END);
     }
 
