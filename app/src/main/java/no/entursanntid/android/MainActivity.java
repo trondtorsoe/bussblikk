@@ -53,13 +53,7 @@ public final class MainActivity extends Activity {
     }
 
     private Store.Profile current() {
-        Store.Profile profile = activeId == null ? null : store.profile(activeId);
-        if (profile == null) {
-            List<Store.Profile> all = store.profiles();
-            profile = all.isEmpty() ? null : all.get(0);
-            activeId = profile == null ? null : profile.id();
-        }
-        return profile;
+        return activeId == null ? null : store.profile(activeId);
     }
 
     private void render(String status) {
@@ -94,9 +88,42 @@ public final class MainActivity extends Activity {
 
         Store.Profile profile = current();
         if (profile == null) {
-            root.addView(text("Søk etter en holdeplass eller togstasjon og lagre reisen du vil følge.", 17, INK, false));
-            return;
+            renderHome();
+        } else {
+            actions.addView(button("Forside", v -> {
+                activeId = null;
+                handler.removeCallbacks(poll);
+                render(null);
+            }));
+            renderTrip(profile, status);
         }
+        TextView about = text("Bussblikk er en uavhengig app utviklet av Trond Torsøe.\nSanntidsdata leveres av Entur AS (NLOD).\nVersjon 0.1.0",12,INK,false);
+        about.setPadding(0,dp(17),0,0);
+        root.addView(about);
+    }
+
+    private void renderHome() {
+        List<Store.Profile> all = store.profiles();
+        boolean hasPinnedTrip = false;
+        for (Store.Profile profile : all) {
+            if (!profile.showOnHome()) continue;
+            hasPinnedTrip = true;
+            root.addView(button(profile.title(), v -> openTrip(profile.id())));
+        }
+        if (!hasPinnedTrip) {
+            String message = all.isEmpty() ? "Opprett en reise for å følge avganger."
+                    : "Ingen reiser vises på forsiden. Velg en reise under Reiser for å endre valget.";
+            root.addView(text(message, 17, INK, false));
+        }
+    }
+
+    private void openTrip(String id) {
+        activeId = id;
+        render(null);
+        refresh(false);
+    }
+
+    private void renderTrip(Store.Profile profile, String status) {
         TextView title = text(profile.title(),23,INK,true);
         title.setPadding(0,dp(15),0,0);
         root.addView(title);
@@ -126,9 +153,6 @@ public final class MainActivity extends Activity {
             }
             root.addView(rowView(row));
         }
-        TextView about = text("Bussblikk er en uavhengig app utviklet av Trond Torsøe.\nSanntidsdata leveres av Entur AS (NLOD).\nVersjon 0.1.0",12,INK,false);
-        about.setPadding(0,dp(17),0,0);
-        root.addView(about);
     }
 
     private View rowView(JSONObject row) {
@@ -206,11 +230,8 @@ public final class MainActivity extends Activity {
         List<Store.Profile> all = store.profiles();
         if (all.isEmpty()) { search(); return; }
         String[] names = all.stream().map(Store.Profile::title).toArray(String[]::new);
-        new AlertDialog.Builder(this).setTitle("Lagrede reiser").setItems(names,(d,i) -> {
-            activeId=all.get(i).id();
-            render(null);
-            refresh(false);
-        }).setNeutralButton("Ny reise",(d,i)->search()).setNegativeButton("Lukk",null).show();
+        new AlertDialog.Builder(this).setTitle("Lagrede reiser").setItems(names,(d,i) -> openTrip(all.get(i).id()))
+                .setNeutralButton("Ny reise",(d,i)->search()).setNegativeButton("Lukk",null).show();
     }
 
     private void search() {
@@ -273,6 +294,10 @@ public final class MainActivity extends Activity {
         EditText name=field(form,"Navn på reisen",old==null?stop.name().split(", ",2)[0]:old.title(),false);
         EditText dest=field(form,"Felles destinasjonstekst (valgfritt)",old==null?"":old.destination(),false);
         EditText time=field(form,"Tidsvindu i minutter",old==null?"15":Integer.toString(old.minutes()),true);
+        CheckBox showOnHome = new CheckBox(this);
+        showOnHome.setText("Vis på forsiden");
+        showOnHome.setChecked(old == null || old.showOnHome());
+        form.addView(showOnHome);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Reiseoppsett").setView(form)
                 .setNegativeButton("Avbryt",null).setPositiveButton("Lagre",null).create();
         if(old!=null) dialog.setButton(AlertDialog.BUTTON_NEUTRAL,"Slett",(d,w)->
@@ -290,7 +315,7 @@ public final class MainActivity extends Activity {
             if(title.isEmpty()) title=stop.name().split(", ",2)[0];
             try {
                 String id=old==null?UUID.randomUUID().toString():old.id();
-                store.save(new Store.Profile(id,title,stop.id(),stop.name(),keys,dest.getText().toString().trim(),minutes));
+                store.save(new Store.Profile(id,title,stop.id(),stop.name(),keys,dest.getText().toString().trim(),minutes,showOnHome.isChecked()));
                 activeId=id;
                 dialog.dismiss();
                 render(null);

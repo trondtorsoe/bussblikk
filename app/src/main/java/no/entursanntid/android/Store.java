@@ -8,7 +8,7 @@ import java.util.*;
 
 final class Store {
     record Profile(String id, String title, String stop, String stopName, JSONArray lines,
-                   String destination, int minutes) {}
+                   String destination, int minutes, boolean showOnHome) {}
     record Schedule(String first, String second, LocalTime change, boolean hide) {
         String active(LocalTime now) {
             return !second.isEmpty() && BoardRules.afternoon(now, change) ? second : first;
@@ -37,7 +37,8 @@ final class Store {
         JSONObject j = read("profile_" + id);
         if (j == null) return null;
         return new Profile(id, j.optString("title"), j.optString("stop"), j.optString("stopName"),
-                j.optJSONArray("lines"), j.optString("destination"), j.optInt("minutes", 15));
+                j.optJSONArray("lines"), j.optString("destination"), j.optInt("minutes", 15),
+                j.optBoolean("showOnHome", true));
     }
 
     void save(Profile p) throws JSONException {
@@ -50,7 +51,7 @@ final class Store {
         if (!existing) ids.put(p.id());
         JSONObject j = new JSONObject().put("title", p.title()).put("stop", p.stop())
                 .put("stopName", p.stopName()).put("lines", p.lines()).put("destination", p.destination())
-                .put("minutes", p.minutes());
+                .put("minutes", p.minutes()).put("showOnHome", p.showOnHome());
         data.edit().putString("profiles", ids.toString()).putString("profile_" + p.id(), j.toString()).apply();
     }
 
