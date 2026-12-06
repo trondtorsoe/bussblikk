@@ -142,7 +142,7 @@ public final class MainActivity extends Activity {
                 .setTitle("Om Bussblikk")
                 .setMessage(about + "\n\nVisste du at …?\n" + tips.today())
                 .setNegativeButton("Lukk", null)
-                .setPositiveButton("Åpne GitHub", (dialog, which) -> {
+                .setPositiveButton("Åpne GitHub", (clicked, which) -> {
                     Uri project = Uri.parse("https://github.com/trondtorsoe/entur-sanntid-android");
                     try {
                         startActivity(new Intent(Intent.ACTION_VIEW, project));
@@ -200,6 +200,8 @@ public final class MainActivity extends Activity {
     }
 
     private void renderHome() {
+        root.addView(text("Én widget for tur og retur", 18, INK, true));
+        root.addView(text("Legg til Bussblikk på Android-startskjermen. Velg to reiser i widgetoppsettet og når widgeten skal bytte, for eksempel til hjemreisen kl. 15.00.", 14, INK, false));
         List<Store.Profile> all = store.profiles();
         boolean hasPinnedTrip = false;
         for (Store.Profile profile : all) {

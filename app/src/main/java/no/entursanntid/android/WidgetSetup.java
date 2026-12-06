@@ -32,9 +32,10 @@ public final class WidgetSetup extends Activity {
         int pad = Math.round(24 * getResources().getDisplayMetrics().density);
         list.setPadding(pad, pad * 2, pad, pad);
         setContentView(list);
-        label(list, "Reise fra midnatt");
+        label(list, "Én widget for tur og retur");
+        label(list, "Reise før byttetidspunktet");
         Spinner first = spinner(list, titles);
-        label(list, "Bytt til denne reisen senere på dagen");
+        label(list, "Reise fra byttetidspunktet");
         ArrayList<String> options = new ArrayList<>(titles);
         options.add(0, "Samme reise hele dagen");
         Spinner second = spinner(list, options);

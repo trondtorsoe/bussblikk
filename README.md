@@ -2,7 +2,7 @@
 
 Bussblikk er en gave til verden fra Trond Torsøe. Bussblikk er en uavhengig app. Sanntidsdata leveres av Entur.
 
-Appen er en avgangstavle og startskjermwidget for norske buss- og togavganger. Android 12 eller nyere. Reiseoppsettet lagres på enheten.
+**Én widget for tur og retur.** Se avgangene på Android-startskjermen. Sett for eksempel reisen til jobb før klokka 15 og reisen hjem fra klokka 15. I appen lager du reisene og kan også åpne avgangstavlen. Android 12 eller nyere. Reiseoppsettet lagres på enheten.
 
 ## Legg til en reise og en widget
 
