@@ -18,7 +18,7 @@ final class DailyTip {
             "Du kan velge hvilke lagrede reiser som skal vises på forsiden.",
             "Klokkeslettet i widgeten viser når avgangsdataene sist ble hentet.");
     private static final String URL_PATH =
-            "https://raw.githubusercontent.com/trondtorsoe/entur-sanntid-android/main/dagstips.txt";
+            "https://raw.githubusercontent.com/trondtorsoe/bussblikk/main/dagstips.txt";
     private final SharedPreferences data;
 
     DailyTip(Context context) {

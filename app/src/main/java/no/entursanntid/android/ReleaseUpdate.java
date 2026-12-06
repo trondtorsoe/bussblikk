@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 
 record ReleaseUpdate(String version, String downloadUrl) {
-    private static final String REPOSITORY = "trondtorsoe/entur-sanntid-android";
+    private static final String REPOSITORY = "trondtorsoe/bussblikk";
     private static final String API = "https://api.github.com/repos/" + REPOSITORY + "/releases/latest";
     private static final Pattern VERSION = Pattern.compile("[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]{1,9}");
 

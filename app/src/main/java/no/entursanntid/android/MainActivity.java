@@ -143,7 +143,7 @@ public final class MainActivity extends Activity {
                 .setMessage(about + "\n\nVisste du at …?\n" + tips.today())
                 .setNegativeButton("Lukk", null)
                 .setPositiveButton("Åpne GitHub", (clicked, which) -> {
-                    Uri project = Uri.parse("https://github.com/trondtorsoe/entur-sanntid-android");
+                    Uri project = Uri.parse("https://github.com/trondtorsoe/bussblikk");
                     try {
                         startActivity(new Intent(Intent.ACTION_VIEW, project));
                     } catch (ActivityNotFoundException error) {
