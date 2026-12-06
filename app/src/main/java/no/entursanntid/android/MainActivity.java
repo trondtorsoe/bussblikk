@@ -104,6 +104,7 @@ public final class MainActivity extends Activity {
         scroll.setBackgroundColor(PAPER);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(24), dp(20), dp(24));
         View.OnApplyWindowInsetsListener insets = (v, i) -> {
             android.graphics.Insets safe = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             v.setPadding(safe.left+dp(20), safe.top+dp(24), safe.right+dp(20), safe.bottom+dp(24));
@@ -200,19 +201,30 @@ public final class MainActivity extends Activity {
     }
 
     private void renderHome() {
+        List<Store.Profile> all = store.profiles();
+        if (all.isEmpty()) {
+            LinearLayout welcome = new LinearLayout(this);
+            welcome.setGravity(Gravity.CENTER_VERTICAL);
+            welcome.setPadding(0, dp(20), 0, dp(28));
+            welcome.addView(text("Velg «Ny reise» i menyen for å følge avganger.", 17, INK, false),
+                    new LinearLayout.LayoutParams(0, -2, 1));
+            TextView arrow = text("↑", 27, INK, true);
+            arrow.setGravity(Gravity.CENTER);
+            arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            welcome.addView(arrow, new LinearLayout.LayoutParams(dp(48), -2));
+            root.addView(welcome);
+        }
         root.addView(text("Én widget for tur og retur", 18, INK, true));
         root.addView(text("Legg til Bussblikk på Android-startskjermen. Velg to reiser i widgetoppsettet og når widgeten skal bytte, for eksempel til hjemreisen kl. 15.00.", 14, INK, false));
-        List<Store.Profile> all = store.profiles();
         boolean hasPinnedTrip = false;
         for (Store.Profile profile : all) {
             if (!profile.showOnHome()) continue;
             hasPinnedTrip = true;
             root.addView(button(profile.title(), v -> openTrip(profile.id())));
         }
-        if (!hasPinnedTrip) {
-            String message = all.isEmpty() ? "Opprett en reise for å følge avganger."
-                    : "Ingen reiser vises på forsiden. Velg en reise under Reiser for å endre valget.";
-            root.addView(text(message, 17, INK, false));
+        if (!hasPinnedTrip && !all.isEmpty()) {
+            root.addView(text("Ingen reiser vises på forsiden. Velg en reise under Reiser for å endre valget.",
+                    17, INK, false));
         }
     }
 
