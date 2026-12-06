@@ -28,8 +28,15 @@ public final class MainActivity extends Activity {
     private final Set<String> loadingHome = new HashSet<>();
     private String activeId;
     private boolean showAllTrips;
+    private boolean sortByDistance;
+    private String tripQuery = "";
+    private boolean tripSearchVisible;
+    private CancellationSignal sortLocation;
+    private final Map<String, double[]> stopCoordinates = new HashMap<>();
+    private Map<String, Float> stopDistances = Map.of();
     private String loadingId;
     private static final int NEARBY_PERMISSION = 21;
+    private static final int SORT_LOCATION_PERMISSION = 22;
     private CancellationSignal nearbyLocation;
     private boolean visible;
     private boolean checkingForUpdate;
@@ -67,6 +74,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (nearbyLocation != null) nearbyLocation.cancel();
+        if (sortLocation != null) sortLocation.cancel();
         io.shutdownNow();
         super.onDestroy();
     }
@@ -138,6 +146,12 @@ public final class MainActivity extends Activity {
         TextView heading = text(getString(R.string.app_name), 29, INK, true);
         heading.setPadding(dp(12),0,0,0);
         mast.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        if (profile == null && !store.profiles().isEmpty()) {
+            String label = sortByDistance ? "GPS-sortering på. Vis alfabetisk" : "Vis nærmeste reiser først";
+            ImageButton sort = iconButton(android.R.drawable.ic_menu_mylocation, label, v -> toggleDistanceSort());
+            if (sortByDistance) sort.setColorFilter(0xff176044);
+            mast.addView(sort, iconSize());
+        }
         mast.addView(iconButton(R.drawable.ic_menu, "Meny", this::showMenu), iconSize());
         root.addView(mast);
 
@@ -217,7 +231,7 @@ public final class MainActivity extends Activity {
     }
 
     private void renderHome() {
-        List<Store.Profile> all = store.profiles();
+        List<Store.Profile> all = sortedTrips();
         if (all.isEmpty()) {
             LinearLayout welcome = new LinearLayout(this);
             welcome.setGravity(Gravity.CENTER_VERTICAL);
@@ -435,7 +449,7 @@ public final class MainActivity extends Activity {
     }
 
     private void renderAllTrips() {
-        List<Store.Profile> all = store.profiles();
+        List<Store.Profile> all = sortedTrips();
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
         toolbar.addView(text("Alle reiser", 20, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
@@ -445,15 +459,19 @@ public final class MainActivity extends Activity {
         query.setSingleLine();
         query.setHint("Søk etter reisenavn eller stoppested");
         query.setInputType(InputType.TYPE_CLASS_TEXT);
-        query.setVisibility(View.GONE);
+        query.setText(tripQuery);
+        query.setVisibility(tripSearchVisible ? View.VISIBLE : View.GONE);
         root.addView(query);
         android.view.inputmethod.InputMethodManager keyboard = getSystemService(android.view.inputmethod.InputMethodManager.class);
         toolbar.addView(iconButton(android.R.drawable.ic_menu_search, "Søk i reiser", v -> {
             if (query.getVisibility() == View.VISIBLE) {
                 keyboard.hideSoftInputFromWindow(query.getWindowToken(), 0);
+                tripQuery = "";
                 query.setText("");
+                tripSearchVisible = false;
                 query.setVisibility(View.GONE);
             } else {
+                tripSearchVisible = true;
                 query.setVisibility(View.VISIBLE);
                 query.requestFocus();
                 query.post(() -> keyboard.showSoftInput(query, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT));
@@ -491,7 +509,7 @@ public final class MainActivity extends Activity {
         query.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
-            @Override public void afterTextChanged(android.text.Editable text) { filter.run(); }
+            @Override public void afterTextChanged(android.text.Editable text) { tripQuery = text.toString(); filter.run(); }
         });
 
         list.setOnItemClickListener((parent, row, position, id) -> {
@@ -520,6 +538,126 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
 
+    private List<Store.Profile> sortedTrips() {
+        List<Store.Profile> trips = store.profiles();
+        java.text.Collator norwegian = java.text.Collator.getInstance(Locale.forLanguageTag("nb-NO"));
+        norwegian.setStrength(java.text.Collator.SECONDARY);
+        Comparator<Store.Profile> alphabetical = Comparator.comparing(Store.Profile::title, norwegian);
+        trips.sort(sortByDistance
+                ? Comparator.<Store.Profile>comparingDouble(p -> stopDistances.getOrDefault(p.stop(), Float.POSITIVE_INFINITY))
+                        .thenComparing(alphabetical)
+                : alphabetical);
+        return trips;
+    }
+
+    private String locationProvider(LocationManager manager) {
+        String provider = manager.isProviderEnabled(LocationManager.FUSED_PROVIDER)
+                ? LocationManager.FUSED_PROVIDER : LocationManager.NETWORK_PROVIDER;
+        if (!manager.isProviderEnabled(provider)
+                && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            provider = LocationManager.GPS_PROVIDER;
+        }
+        return provider;
+    }
+
+    private void toggleDistanceSort() {
+        if (sortByDistance) {
+            sortByDistance = false;
+            if (sortLocation != null) sortLocation.cancel();
+            stopDistances = Map.of();
+            render(null);
+            refresh(false);
+        } else if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION}, SORT_LOCATION_PERMISSION);
+        } else {
+            locateForSorting();
+        }
+    }
+
+    private void locateForSorting() {
+        LocationManager manager = getSystemService(LocationManager.class);
+        String provider = locationProvider(manager);
+        if (!manager.isProviderEnabled(provider)) {
+            toast("Slå på posisjon for å sortere etter avstand");
+            return;
+        }
+        CancellationSignal signal = new CancellationSignal();
+        sortLocation = signal;
+        sortByDistance = true;
+        render(null);
+        refresh(false);
+        toast("Finner nærmeste stoppesteder …");
+        Runnable timeout = () -> {
+            if (!signal.isCanceled() && !isDestroyed()) distanceSortFailed("Fant ingen posisjon");
+        };
+        handler.postDelayed(timeout, 15_000);
+        try {
+            manager.getCurrentLocation(provider, signal, getMainExecutor(), location -> {
+                handler.removeCallbacks(timeout);
+                if (signal.isCanceled() || isDestroyed()) return;
+                if (location == null) {
+                    distanceSortFailed("Fant ingen posisjon");
+                    return;
+                }
+                loadStopDistances(location, signal);
+            });
+        } catch (IllegalArgumentException | SecurityException error) {
+            handler.removeCallbacks(timeout);
+            distanceSortFailed("Kunne ikke hente posisjon");
+        }
+    }
+
+    private void loadStopDistances(android.location.Location location, CancellationSignal signal) {
+        Set<String> ids = new LinkedHashSet<>();
+        for (Store.Profile profile : store.profiles()) ids.add(profile.stop());
+        Map<String, double[]> coordinates = new HashMap<>(stopCoordinates);
+        List<String> missing = new ArrayList<>(ids);
+        missing.removeAll(coordinates.keySet());
+        io.execute(() -> {
+            EnturClient client = new EnturClient();
+            for (int first = 0; first < missing.size(); first += 25) {
+                if (signal.isCanceled()) return;
+                try {
+                    coordinates.putAll(client.stopCoordinates(missing.subList(first, Math.min(first + 25, missing.size()))));
+                } catch (Exception ignored) { }
+            }
+            Map<String, Float> distances = new HashMap<>();
+            float[] distance = new float[1];
+            for (String id : ids) {
+                double[] point = coordinates.get(id);
+                if (point == null) continue;
+                android.location.Location.distanceBetween(location.getLatitude(), location.getLongitude(),
+                        point[0], point[1], distance);
+                distances.put(id, distance[0]);
+            }
+            runOnUiThread(() -> {
+                if (signal.isCanceled() || isDestroyed()) return;
+                stopCoordinates.putAll(coordinates);
+                if (distances.isEmpty()) {
+                    distanceSortFailed("Fant ingen koordinater for stoppestedene");
+                    return;
+                }
+                stopDistances = distances;
+                if (current() == null) {
+                    render(null);
+                    refresh(false);
+                }
+            });
+        });
+    }
+
+    private void distanceSortFailed(String message) {
+        sortLocation.cancel();
+        sortByDistance = false;
+        stopDistances = Map.of();
+        toast(message + " · viser alfabetisk");
+        if (current() == null) {
+            render(null);
+            refresh(false);
+        }
+    }
+
     private void findNearby() {
         if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
@@ -527,12 +665,7 @@ public final class MainActivity extends Activity {
             return;
         }
         LocationManager manager = getSystemService(LocationManager.class);
-        String provider = manager.isProviderEnabled(LocationManager.FUSED_PROVIDER)
-                ? LocationManager.FUSED_PROVIDER : LocationManager.NETWORK_PROVIDER;
-        if (!manager.isProviderEnabled(provider)
-                && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-            provider = LocationManager.GPS_PROVIDER;
-        }
+        String provider = locationProvider(manager);
         if (!manager.isProviderEnabled(provider)) {
             toast("Slå på posisjon eller søk etter stoppnavn");
             search();
@@ -574,6 +707,14 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == SORT_LOCATION_PERMISSION) {
+            if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                locateForSorting();
+            } else {
+                toast("Posisjon er avslått · viser alfabetisk");
+            }
+            return;
+        }
         if (code != NEARBY_PERMISSION) return;
         if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             findNearby();

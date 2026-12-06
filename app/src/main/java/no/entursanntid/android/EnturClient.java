@@ -58,6 +58,23 @@ final class EnturClient {
                 + "&lat=" + latitude + "&lon=" + longitude);
     }
 
+    Map<String, double[]> stopCoordinates(List<String> ids) throws Exception {
+        JSONArray features = request("/geocoder/v3/place?ids=" + Uri.encode(String.join(",", ids)), null)
+                .getJSONArray("features");
+        Map<String, double[]> points = new HashMap<>();
+        for (int i = 0; i < features.length(); i++) {
+            JSONObject feature = features.getJSONObject(i);
+            String id = feature.getJSONObject("properties").optString("id");
+            JSONArray coordinates = feature.getJSONObject("geometry").getJSONArray("coordinates");
+            double lat = coordinates.optDouble(1);
+            double lon = coordinates.optDouble(0);
+            if (ids.contains(id) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+                points.put(id, new double[]{lat, lon});
+            }
+        }
+        return points;
+    }
+
     private List<Stop> geocode(String path) throws Exception {
         JSONArray features = request(path, null).getJSONArray("features");
         Map<String, Stop> result = new LinkedHashMap<>();
