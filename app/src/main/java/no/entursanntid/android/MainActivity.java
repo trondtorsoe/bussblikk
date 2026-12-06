@@ -419,10 +419,61 @@ public final class MainActivity extends Activity {
 
     private void choose() {
         List<Store.Profile> all = store.profiles();
-        if (all.isEmpty()) { search(); return; }
-        String[] names = all.stream().map(Store.Profile::title).toArray(String[]::new);
-        new AlertDialog.Builder(this).setTitle("Lagrede reiser").setItems(names,(d,i) -> openTrip(all.get(i).id()))
-                .setNeutralButton("Ny reise",(d,i)->search()).setNegativeButton("Lukk",null).show();
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), 0, dp(20), 0);
+
+        EditText query = new EditText(this);
+        query.setSingleLine();
+        query.setHint("Søk etter reisenavn eller stoppested");
+        query.setInputType(InputType.TYPE_CLASS_TEXT);
+        content.addView(query);
+
+        ListView list = new ListView(this);
+        TextView empty = text("Ingen lagrede reiser", 16, INK, false);
+        empty.setGravity(Gravity.CENTER);
+        FrameLayout results = new FrameLayout(this);
+        results.addView(list, new FrameLayout.LayoutParams(-1, -1));
+        results.addView(empty, new FrameLayout.LayoutParams(-1, -1));
+        int maxHeight = Math.min(dp(420), getResources().getDisplayMetrics().heightPixels / 2);
+        content.addView(results, new LinearLayout.LayoutParams(-1, maxHeight));
+        list.setEmptyView(empty);
+
+        List<Store.Profile> filtered = new ArrayList<>();
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1);
+        list.setAdapter(adapter);
+        Runnable filter = () -> {
+            String term = query.getText().toString().strip().toLowerCase(Locale.ROOT);
+            filtered.clear();
+            adapter.setNotifyOnChange(false);
+            adapter.clear();
+            for (Store.Profile profile : all) {
+                String label = profile.title() + "\n" + profile.stopName();
+                if (!label.toLowerCase(Locale.ROOT).contains(term)) continue;
+                filtered.add(profile);
+                adapter.add(label);
+            }
+            empty.setText(all.isEmpty() ? "Ingen lagrede reiser" : "Ingen reiser matcher søket");
+            adapter.notifyDataSetChanged();
+            list.setSelection(0);
+        };
+        filter.run();
+        query.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable text) { filter.run(); }
+        });
+
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Lagrede reiser").setView(content)
+                .setNeutralButton("Ny reise", (d, i) -> search()).setNegativeButton("Lukk", null).create();
+        list.setOnItemClickListener((parent, row, position, id) -> {
+            String trip = filtered.get(position).id();
+            dialog.dismiss();
+            openTrip(trip);
+        });
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        dialog.show();
     }
 
     private void search() {
