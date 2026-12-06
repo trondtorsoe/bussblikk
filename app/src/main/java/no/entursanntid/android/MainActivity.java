@@ -1,6 +1,9 @@
 package no.entursanntid.android;
 
 import android.app.*;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.location.LocationManager;
 import android.appwidget.AppWidgetManager;
 import android.content.*;
 import android.graphics.Color;
@@ -23,6 +26,8 @@ public final class MainActivity extends Activity {
     private LinearLayout root;
     private String activeId;
     private String loadingId;
+    private static final int NEARBY_PERMISSION = 21;
+    private CancellationSignal nearbyLocation;
     private boolean visible;
     private boolean checkingForUpdate;
     private long nextUpdateCheck;
@@ -58,6 +63,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (nearbyLocation != null) nearbyLocation.cancel();
         io.shutdownNow();
         super.onDestroy();
     }
@@ -129,11 +135,12 @@ public final class MainActivity extends Activity {
 
     private void showAbout() {
         String version = installedVersion == null ? "" : "\n\nVersjon " + installedVersion;
-        new AlertDialog.Builder(this)
+        DailyTip tips = new DailyTip(this);
+        String about = "Bussblikk er en gave til verden fra Trond Torsøe.\n\n"
+                + "Bussblikk er en uavhengig app. Sanntidsdata leveres av Entur AS (NLOD)." + version;
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Om Bussblikk")
-                .setMessage("Bussblikk er en gave til verden fra Trond Torsøe.\n\n"
-                        + "Bussblikk er en uavhengig app. Sanntidsdata leveres av Entur AS (NLOD)."
-                        + version)
+                .setMessage(about + "\n\nVisste du at …?\n" + tips.today())
                 .setNegativeButton("Lukk", null)
                 .setPositiveButton("Åpne GitHub", (dialog, which) -> {
                     Uri project = Uri.parse("https://github.com/trondtorsoe/entur-sanntid-android");
@@ -143,6 +150,13 @@ public final class MainActivity extends Activity {
                         toast("Ingen nettleser kan åpne GitHub");
                     }
                 }).show();
+        io.execute(() -> {
+            if (tips.refresh()) runOnUiThread(() -> {
+                if (!isDestroyed() && dialog.isShowing()) {
+                    dialog.setMessage(about + "\n\nVisste du at …?\n" + tips.today());
+                }
+            });
+        });
     }
 
     private void showMenu(View anchor) {
@@ -322,26 +336,105 @@ public final class MainActivity extends Activity {
         EditText input = new EditText(this);
         input.setSingleLine();
         input.setHint("Holdeplass eller stasjon");
-        new AlertDialog.Builder(this).setTitle("Søk hos Entur").setView(input)
-                .setNegativeButton("Avbryt",null).setPositiveButton("Søk",(d,n)-> {
-                    String query=input.getText().toString().trim();
-                    if (query.isEmpty()) return;
-                    ProgressDialog progress = ProgressDialog.show(this,null,"Søker etter stopp …",true,false);
-                    io.execute(() -> {
-                        try {
-                            List<EnturClient.Stop> stops = new EnturClient().search(query);
-                            runOnUiThread(() -> {
-                                if (isDestroyed()) return;
-                                progress.dismiss();
-                                if (stops.isEmpty()) { toast("Fant ingen stopp"); return; }
-                                new AlertDialog.Builder(this).setTitle("Velg stopp")
-                                        .setItems(stops.stream().map(EnturClient.Stop::name).toArray(String[]::new),
-                                                (dlg,i)->loadConnections(stops.get(i),null))
-                                        .setNegativeButton("Avbryt",null).show();
-                            });
-                        } catch (Exception error) { failed(progress,"Søket hos Entur feilet."); }
-                    });
-                }).show();
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), 0, dp(20), 0);
+        form.addView(input);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Ny reise").setView(form)
+                .setNegativeButton("Avbryt", null).setPositiveButton("Søk", (d, n) -> {
+                    String query = input.getText().toString().trim();
+                    if (!query.isEmpty()) findStops(() -> new EnturClient().search(query), "Velg stopp");
+                }).create();
+        form.addView(button("Finn stoppesteder i nærheten", v -> {
+            dialog.dismiss();
+            findNearby();
+        }));
+        dialog.show();
+    }
+
+    private void findNearby() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION}, NEARBY_PERMISSION);
+            return;
+        }
+        LocationManager manager = getSystemService(LocationManager.class);
+        String provider = manager.isProviderEnabled(LocationManager.FUSED_PROVIDER)
+                ? LocationManager.FUSED_PROVIDER : LocationManager.NETWORK_PROVIDER;
+        if (!manager.isProviderEnabled(provider)
+                && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            provider = LocationManager.GPS_PROVIDER;
+        }
+        if (!manager.isProviderEnabled(provider)) {
+            toast("Slå på posisjon eller søk etter stoppnavn");
+            search();
+            return;
+        }
+        if (nearbyLocation != null) nearbyLocation.cancel();
+        CancellationSignal signal = new CancellationSignal();
+        nearbyLocation = signal;
+        ProgressDialog progress = ProgressDialog.show(this, null, "Finner posisjonen din …", true, true,
+                d -> signal.cancel());
+        Runnable timeout = () -> {
+            if (isDestroyed() || signal.isCanceled()) return;
+            signal.cancel();
+            failed(progress, "Fant ingen posisjon. Prøv igjen eller søk etter stoppnavn.");
+            search();
+        };
+        handler.postDelayed(timeout, 15_000);
+        try {
+            manager.getCurrentLocation(provider, signal, getMainExecutor(), location -> {
+                handler.removeCallbacks(timeout);
+                if (signal.isCanceled() || isDestroyed()) return;
+                progress.dismiss();
+                if (location == null) {
+                    toast("Fant ingen posisjon. Søk etter stoppnavn.");
+                    search();
+                    return;
+                }
+                double latitude = location.getLatitude();
+                double longitude = location.getLongitude();
+                findStops(() -> new EnturClient().nearby(latitude, longitude), "Stoppesteder i nærheten");
+            });
+        } catch (IllegalArgumentException | SecurityException error) {
+            handler.removeCallbacks(timeout);
+            progress.dismiss();
+            toast("Kunne ikke hente posisjonen. Søk etter stoppnavn.");
+            search();
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code != NEARBY_PERMISSION) return;
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            findNearby();
+        } else {
+            toast("Du kan fortsatt søke etter stoppnavn");
+            search();
+        }
+    }
+
+    private void findStops(Callable<List<EnturClient.Stop>> lookup, String title) {
+        ProgressDialog progress = ProgressDialog.show(this, null, "Søker etter stopp …", true, false);
+        io.execute(() -> {
+            try {
+                List<EnturClient.Stop> stops = lookup.call();
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    progress.dismiss();
+                    if (stops.isEmpty()) {
+                        toast("Fant ingen stopp. Prøv å søke etter stoppnavn.");
+                        search();
+                        return;
+                    }
+                    new AlertDialog.Builder(this).setTitle(title)
+                            .setItems(stops.stream().map(EnturClient.Stop::name).toArray(String[]::new),
+                                    (dialog, i) -> loadConnections(stops.get(i), null))
+                            .setNegativeButton("Avbryt", null).show();
+                });
+            } catch (Exception error) { failed(progress, "Søket hos Entur feilet."); }
+        });
     }
 
     private void loadConnections(EnturClient.Stop stop, Store.Profile existing) {

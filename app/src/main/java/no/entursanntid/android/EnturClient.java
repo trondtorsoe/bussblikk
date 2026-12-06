@@ -48,13 +48,25 @@ final class EnturClient {
         """;
 
     List<Stop> search(String name) throws Exception {
-        String path = "/geocoder/v1/autocomplete?layers=venue&size=20&text=" + Uri.encode(name);
+        return geocode("/geocoder/v3/autocomplete?layers=stopPlace&limit=20&q=" + Uri.encode(name));
+    }
+
+    List<Stop> nearby(double latitude, double longitude) throws Exception {
+        return geocode("/geocoder/v3/reverse?layers=stopPlace&limit=15&radius=3"
+                + "&lat=" + latitude + "&lon=" + longitude);
+    }
+
+    private List<Stop> geocode(String path) throws Exception {
         JSONArray features = request(path, null).getJSONArray("features");
         Map<String, Stop> result = new LinkedHashMap<>();
         for (int i = 0; i < features.length(); i++) {
             JSONObject p = features.getJSONObject(i).getJSONObject("properties");
             String id = p.getString("id");
-            if (id.startsWith("NSR:StopPlace:")) result.put(id, new Stop(id, p.getString("label")));
+            JSONObject names = p.optJSONObject("names");
+            if (id.startsWith("NSR:StopPlace:") && names != null) {
+                String name = names.optString("display", names.optString("default"));
+                if (!name.isBlank()) result.putIfAbsent(id, new Stop(id, name));
+            }
         }
         return new ArrayList<>(result.values());
     }

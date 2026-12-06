@@ -1,0 +1,2 @@
+Et trykk på kartikonet åpner sist rapporterte posisjon for kjøretøyet når den finnes.
+Widgeten kan dempe gamle avganger, eller skjule dem hvis du har valgt det i oppsettet.
