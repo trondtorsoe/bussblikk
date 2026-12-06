@@ -79,27 +79,58 @@ public final class MainActivity extends Activity {
         mast.addView(icon, new LinearLayout.LayoutParams(dp(54),dp(54)));
         TextView heading = text(getString(R.string.app_name), 29, INK, true);
         heading.setPadding(dp(12),0,0,0);
-        mast.addView(heading);
+        mast.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        mast.addView(iconButton(R.drawable.ic_menu, "Meny", this::showMenu), iconSize());
         root.addView(mast);
-        LinearLayout actions = new LinearLayout(this);
-        actions.addView(button("Ny reise",v -> search()));
-        actions.addView(button("Reiser",v -> choose()));
-        root.addView(actions);
 
         Store.Profile profile = current();
         if (profile == null) {
             renderHome();
         } else {
-            actions.addView(button("Forside", v -> {
-                activeId = null;
-                handler.removeCallbacks(poll);
-                render(null);
-            }));
             renderTrip(profile, status);
         }
         TextView about = text("Bussblikk er en uavhengig app utviklet av Trond Torsøe.\nSanntidsdata leveres av Entur AS (NLOD).\nVersjon 0.1.0",12,INK,false);
         about.setPadding(0,dp(17),0,0);
         root.addView(about);
+    }
+
+    private void showMenu(View anchor) {
+        LinearLayout items = new LinearLayout(this);
+        items.setOrientation(LinearLayout.VERTICAL);
+        items.setPadding(dp(8), dp(4), dp(8), dp(4));
+        PopupWindow menu = new PopupWindow(items, dp(192), -2, true);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(0xF5FFF8E7);
+        background.setCornerRadius(dp(14));
+        menu.setBackgroundDrawable(background);
+        menu.setElevation(dp(8));
+        menu.setOutsideTouchable(true);
+        if (activeId != null) {
+            addMenuItem(items, menu, android.R.drawable.ic_menu_revert, "Forside", () -> {
+                activeId = null;
+                handler.removeCallbacks(poll);
+                render(null);
+            });
+        }
+        addMenuItem(items, menu, android.R.drawable.ic_menu_agenda, "Reiser", this::choose);
+        addMenuItem(items, menu, android.R.drawable.ic_input_add, "Ny reise", this::search);
+        menu.showAsDropDown(anchor, 0, dp(4), Gravity.END);
+    }
+
+    private void addMenuItem(LinearLayout items, PopupWindow menu, int icon, String label, Runnable action) {
+        Button item = button(label, v -> {
+            menu.dismiss();
+            action.run();
+        });
+        setBorderlessBackground(item);
+        item.setTextColor(INK);
+        item.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        item.setMinimumHeight(dp(48));
+        item.setPaddingRelative(dp(12), 0, dp(12), 0);
+        item.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
+        item.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(INK));
+        item.setCompoundDrawablePadding(dp(12));
+        items.addView(item, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void renderHome() {
@@ -124,14 +155,15 @@ public final class MainActivity extends Activity {
     }
 
     private void renderTrip(Store.Profile profile, String status) {
-        TextView title = text(profile.title(),23,INK,true);
-        title.setPadding(0,dp(15),0,0);
-        root.addView(title);
+        LinearLayout tripHeader = new LinearLayout(this);
+        tripHeader.setGravity(Gravity.CENTER_VERTICAL);
+        tripHeader.setPadding(0, dp(10), 0, 0);
+        tripHeader.addView(text(profile.title(), 23, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
+        tripHeader.addView(iconButton(android.R.drawable.ic_popup_sync, "Oppdater", v -> refresh(true)), iconSize());
+        tripHeader.addView(iconButton(android.R.drawable.ic_menu_edit, "Rediger", v ->
+                loadConnections(new EnturClient.Stop(profile.stop(), profile.stopName()), profile)), iconSize());
+        root.addView(tripHeader);
         root.addView(text(profile.stopName() + "  ·  " + profile.minutes() + " min",14,INK,false));
-        LinearLayout options = new LinearLayout(this);
-        options.addView(button("↻ Oppdater",v -> refresh(true)));
-        options.addView(button("Rediger",v -> loadConnections(new EnturClient.Stop(profile.stop(),profile.stopName()),profile)));
-        root.addView(options);
         JSONObject board = store.board(profile.id());
         long fetched = board == null ? 0 : board.optLong("fetched");
         String age = fetched == 0 ? "Venter på avganger" : "Sist hentet " + DeparturesWidget.clock(fetched)
@@ -342,6 +374,29 @@ public final class MainActivity extends Activity {
         if(url==null || !url.startsWith("https://www.google.com/maps/search/?api=1&query="))return;
         try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
         catch (ActivityNotFoundException e){ toast("Ingen app kan åpne kartlenken"); }
+    }
+
+    private LinearLayout.LayoutParams iconSize() {
+        return new LinearLayout.LayoutParams(dp(48), dp(48));
+    }
+
+    private ImageButton iconButton(int icon, String label, View.OnClickListener click) {
+        ImageButton button = new ImageButton(this);
+        setBorderlessBackground(button);
+        button.setPadding(dp(12), dp(12), dp(12), dp(12));
+        button.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        button.setImageResource(icon);
+        button.setColorFilter(INK);
+        button.setContentDescription(label);
+        button.setTooltipText(label);
+        button.setOnClickListener(click);
+        return button;
+    }
+
+    private void setBorderlessBackground(View view) {
+        android.util.TypedValue value = new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, value, true);
+        view.setBackgroundResource(value.resourceId);
     }
 
     private Button button(String label,View.OnClickListener click){

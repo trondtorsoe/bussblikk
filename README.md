@@ -6,13 +6,13 @@ Appen er en avgangstavle og startskjermwidget for norske buss- og togavganger. A
 
 ## Legg til en reise og en widget
 
-1. Åpne **Ny reise** og søk etter en holdeplass eller stasjon, for eksempel Hallset i Trondheim eller Bergen stasjon.
+1. Åpne menyen øverst til høyre, velg **Ny reise** og søk etter en holdeplass eller stasjon, for eksempel Hallset i Trondheim eller Bergen stasjon.
 2. Velg linjer og retninger. Gi reisen et navn, velg eventuelt en felles destinasjonstekst og sett tidsvindu i minutter.
 3. Hold fingeren på en ledig plass på Android-startskjermen, åpne **Widgeter** og legg til **Bussblikk**.
 4. Velg en lagret reise. Hvis du vil vise en annen reise senere på dagen, velger du også den og setter byttetiden. Ved midnatt starter første reise på nytt. Klokkeslettet følger telefonens tidssone.
 5. Trykk **↻** for å hente ferske avganger. Vanlige oppdateringer, reisebytte og nedtoning kan bli forsinket av Android i bakgrunnen. Widgeten viser klokkeslett og tiden siden siste vellykkede henting. Den gir egne meldinger ved mislykket oppdatering og når det ikke finnes kommende avganger. Etter to minutter dempes gamle rader når widgeten får oppdatere. Du kan også velge å skjule dem.
 
-Velg **Vis på forsiden** når du oppretter eller redigerer en reise. Alle lagrede reiser er tilgjengelige under **Reiser**.
+Velg **Vis på forsiden** når du oppretter eller redigerer en reise. Alle lagrede reiser er tilgjengelige under **Reiser** i menyen.
 
 Avgangene innenfor tidsvinduet vises på hver sin rad. Førstkommende vises også utenfor vinduet. Alt som ventes mindre enn 100 sekunder etter førstkommende, regnes med i første gruppe. Neste stopp, stopp igjen og kartlenke hentes for førstkommende når data finnes. Det vises et tidsstempel for kartposisjonen i appen. Stopptelling kan være et anslag.
 
