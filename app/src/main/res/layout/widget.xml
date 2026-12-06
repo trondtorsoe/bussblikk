@@ -10,8 +10,10 @@
             android:background="@android:color/transparent" android:src="@android:drawable/ic_popup_sync"
             android:tint="#FFCB60" android:contentDescription="Oppdater"/>
     </LinearLayout>
-    <TextView android:id="@+id/freshness" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="Trykk for å velge reise" android:textSize="12sp" android:textColor="#DAE3E8"/>
+    <Chronometer android:id="@+id/freshness" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:visibility="gone" android:textSize="12sp" android:textColor="#DAE3E8"/>
+    <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:visibility="gone" android:textSize="12sp" android:textColor="#DAE3E8"/>
     <ListView android:id="@+id/departures" android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1" android:divider="#466072" android:dividerHeight="1dp"/>
 </LinearLayout>

@@ -27,7 +27,7 @@ public final class WidgetRefresh extends JobService {
                 Store.Profile profile = schedule == null ? null : store.profile(DeparturesWidget.active(schedule));
                 if (profile != null) store.saveBoard(profile.id(), new EnturClient().board(profile));
                 else notice = "Velg en lagret reise";
-            } catch (Exception error) { notice = "Oppdatering feilet · trykk ↻"; }
+            } catch (Exception error) { notice = "Kunne ikke oppdatere · trykk ↻"; }
             try {
                 DeparturesWidget.draw(this, id, notice);
             } finally {

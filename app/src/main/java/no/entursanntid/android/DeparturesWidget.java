@@ -72,10 +72,12 @@ public final class DeparturesWidget extends AppWidgetProvider {
         boolean stale = fetched <= 0 || now - fetched >= FRESH_MS;
         RemoteViews view = new RemoteViews(c.getPackageName(), R.layout.widget);
         view.setTextViewText(R.id.title, profile == null ? "Velg reise" : profile.title());
-        String freshness = fetched == 0 ? "Trykk ↻ for å hente avganger"
-                : "Sist hentet " + clock(fetched) + (stale ? " · trykk ↻" : "");
-        if (notice != null) freshness = notice + (fetched == 0 ? "" : " · sist hentet " + clock(fetched));
-        view.setTextViewText(R.id.freshness, freshness);
+        view.setViewVisibility(R.id.freshness, fetched > 0 ? View.VISIBLE : View.GONE);
+        if (fetched > 0) {
+            long age = Math.max(0, now - fetched);
+            view.setChronometer(R.id.freshness, SystemClock.elapsedRealtime() - age,
+                    "Sist hentet " + clock(fetched) + " · %s siden", true);
+        }
         view.setOnClickPendingIntent(R.id.refresh, event(c, id, REFRESH));
         Intent open = new Intent(c, MainActivity.class).setData(Uri.parse("entursanntid://open/" + id));
         if (profile != null) open.putExtra("profile", profile.id());
@@ -87,6 +89,7 @@ public final class DeparturesWidget extends AppWidgetProvider {
 
         RemoteViews.RemoteCollectionItems.Builder items = new RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1);
         JSONArray rows = board == null ? null : board.optJSONArray("rows");
+        int visibleRows = 0;
         if (rows != null && (!stale || !schedule.hide())) {
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject item = rows.optJSONObject(i);
@@ -109,8 +112,19 @@ public final class DeparturesWidget extends AppWidgetProvider {
                 if (!stale && !map.isEmpty()) row.setOnClickFillInIntent(R.id.map,
                         new Intent().putExtra(MAP, map).putExtra("profile", profile.id()));
                 items.addItem(i, row);
+                visibleRows++;
             }
         }
+        String status = notice;
+        if (status == null) {
+            if (profile == null) status = "Velg en lagret reise";
+            else if (fetched <= 0) status = "Trykk ↻ for å hente avganger";
+            else if (stale && schedule.hide()) status = "Gamle avganger er skjult · trykk ↻";
+            else if (visibleRows == 0) status = "Ingen kommende avganger";
+            else if (stale) status = "Viser gamle data · trykk ↻";
+        }
+        view.setViewVisibility(R.id.status, status == null ? View.GONE : View.VISIBLE);
+        view.setTextViewText(R.id.status, status);
         view.setRemoteAdapter(R.id.departures, items.build());
         AppWidgetManager.getInstance(c).updateAppWidget(id, view);
 
