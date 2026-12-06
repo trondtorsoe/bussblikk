@@ -266,10 +266,15 @@ public final class MainActivity extends Activity {
         tile.setLayoutParams(params);
         LinearLayout top = new LinearLayout(this);
         top.addView(text(row.optString("label"),17,PAPER,true),new LinearLayout.LayoutParams(0,-2,1));
-        top.addView(text(DeparturesWidget.arrivalLabel(row.optLong("arrival")),20,ACCENT,true));
+        top.addView(text(DeparturesWidget.departureLabel(DeparturesWidget.departureMillis(row)),20,ACCENT,true));
         tile.addView(top);
-        tile.addView(text(DeparturesWidget.detail(row),14,PAPER,false));
-        long until = row.optLong("arrival")-System.currentTimeMillis();
+        long planned = row.optLong("plannedDeparture");
+        String detail = DeparturesWidget.detail(row);
+        if (planned > 0 && planned / 60_000 != DeparturesWidget.departureMillis(row) / 60_000) {
+            detail = "Planlagt " + DeparturesWidget.departureLabel(planned) + " · " + detail;
+        }
+        tile.addView(text(detail,14,PAPER,false));
+        long until = DeparturesWidget.departureMillis(row)-System.currentTimeMillis();
         if (until >= 0) tile.addView(text("Om "+((until+59999)/60000)+" min",14,PAPER,false));
         String map = row.optString("map");
         if (!map.isEmpty()) {
@@ -307,7 +312,7 @@ public final class MainActivity extends Activity {
                 JSONArray rows = board == null ? null : board.optJSONArray("rows");
                 JSONObject row = rows == null ? null : rows.optJSONObject(0);
                 long wait = row == null ? (board == null ? 60 : 900) : BoardRules.refreshSeconds(
-                        Math.max(0,(row.optLong("arrival")-System.currentTimeMillis())/1000),row.optBoolean("live"));
+                        Math.max(0,(DeparturesWidget.departureMillis(row)-System.currentTimeMillis())/1000),row.optBoolean("live"));
                 if (visible) handler.postDelayed(poll,Math.max(5,wait)*1000);
             });
         });

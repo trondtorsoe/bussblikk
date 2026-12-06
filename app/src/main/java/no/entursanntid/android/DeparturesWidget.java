@@ -94,7 +94,7 @@ public final class DeparturesWidget extends AppWidgetProvider {
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject item = rows.optJSONObject(i);
                 if (item == null) continue;
-                if (!stale && item.optLong("arrival") < now) continue;
+                if (!stale && departureMillis(item) < now) continue;
                 RemoteViews row = new RemoteViews(c.getPackageName(), R.layout.widget_row);
                 int primary = stale ? 0xff9AA8B4 : 0xffFFF8E7;
                 int secondary = stale ? 0xff9AA8B4 : 0xffBDD0DA;
@@ -104,8 +104,8 @@ public final class DeparturesWidget extends AppWidgetProvider {
                 row.setTextColor(R.id.map, 0xffFFCB60);
                 row.setTextViewText(R.id.route, item.optString("label"));
                 row.setTextViewText(R.id.detail, detail(item));
-                row.setTextViewText(R.id.time, arrivalLabel(item.optLong("arrival"))
-                        + (stale ? "" : "\n" + Math.max(0, (item.optLong("arrival") - now + 59999) / 60000) + " min"));
+                row.setTextViewText(R.id.time, departureLabel(departureMillis(item))
+                        + (stale ? "" : "\n" + Math.max(0, (departureMillis(item) - now + 59999) / 60000) + " min"));
                 row.setOnClickFillInIntent(R.id.row, new Intent().putExtra("profile", profile.id()));
                 String map = item.optString("map");
                 row.setViewVisibility(R.id.map, !stale && !map.isEmpty() ? View.VISIBLE : View.GONE);
@@ -144,7 +144,11 @@ public final class DeparturesWidget extends AppWidgetProvider {
         return Instant.ofEpochMilli(millis).atZone(BoardRules.OSLO).format(DateTimeFormatter.ofPattern("HH:mm"));
     }
 
-    static String arrivalLabel(long millis) {
+    static long departureMillis(JSONObject row) {
+        return row.optLong("departure", row.optLong("arrival"));
+    }
+
+    static String departureLabel(long millis) {
         ZonedDateTime arrival = Instant.ofEpochMilli(millis).atZone(BoardRules.OSLO);
         return arrival.toLocalDate().equals(LocalDate.now(BoardRules.OSLO)) ? clock(millis)
                 : arrival.format(DateTimeFormatter.ofPattern("dd.MM. HH:mm"));
@@ -156,6 +160,10 @@ public final class DeparturesWidget extends AppWidgetProvider {
             long delay = row.optLong("delay");
             text = delay == 0 ? "I rute" : (Math.abs(delay) < 60 ? Math.abs(delay) + " sek" :
                     Math.round(Math.abs(delay) / 60.0) + " min") + (delay > 0 ? " forsinket" : " tidlig");
+        }
+        String platform = row.optString("platform");
+        if (!platform.isBlank()) {
+            text += (row.optBoolean("platformChanged") ? " · Ny plattform " : " · Plattform ") + platform;
         }
         if (row.has("nextStop")) text += " · " + row.optString("nextStop") + " · " +
                 row.optInt("remaining") + " stopp" + (row.optBoolean("estimate") ? " (anslag)" : "");

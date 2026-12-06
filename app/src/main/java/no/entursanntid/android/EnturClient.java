@@ -21,7 +21,9 @@ final class EnturClient {
             estimatedCalls(startTime: $start, timeRange: $seconds, numberOfDepartures: 500,
               numberOfDeparturesPerLineAndDestinationDisplay: $perLine, filters: $filters) {
               date stopPositionInPattern forBoarding cancellation notExpectedArrival
-              notExpectedDeparture realtime aimedArrivalTime expectedArrivalTime
+              notExpectedDeparture realtime aimedDepartureTime expectedDepartureTime
+              quay { id publicCode }
+              scheduledQuay { id }
               serviceJourney { id directionType line { id name publicCode transportMode } }
               destinationDisplay { frontText }
             }
@@ -95,21 +97,29 @@ final class EnturClient {
         Instant fetched = Instant.now();
         Set<String> seen = new HashSet<>();
         List<JSONObject> upcoming = new ArrayList<>();
-        for (JSONObject call : raw.stream().sorted(Comparator.comparing(EnturClient::arrival)).collect(java.util.stream.Collectors.toList())) {
+        for (JSONObject call : raw.stream().sorted(Comparator.comparing(EnturClient::departure)).collect(java.util.stream.Collectors.toList())) {
             String trip = call.getString("date") + ":" + call.getJSONObject("serviceJourney").getString("id");
-            if (!arrival(call).isBefore(fetched) && keys.contains(key(call)) && seen.add(trip)) upcoming.add(call);
+            if (!departure(call).isBefore(fetched) && keys.contains(key(call)) && seen.add(trip)) upcoming.add(call);
         }
-        List<JSONObject> selected = BoardRules.window(upcoming, EnturClient::arrival, fetched, profile.minutes());
+        List<JSONObject> selected = BoardRules.window(upcoming, EnturClient::departure, fetched, profile.minutes());
         JSONArray rows = new JSONArray();
-        Instant first = selected.isEmpty() ? null : arrival(selected.get(0));
+        Instant first = selected.isEmpty() ? null : departure(selected.get(0));
         for (int i = 0; i < selected.size(); i++) {
             JSONObject call = selected.get(i);
+            Instant expected = departure(call);
+            Instant planned = Instant.parse(call.getString("aimedDepartureTime"));
             JSONObject row = new JSONObject().put("label", label(call, profile.destination()))
-                    .put("arrival", arrival(call).toEpochMilli()).put("live", call.getBoolean("realtime"))
-                    .put("group", arrival(call).isBefore(first.plusSeconds(100)));
+                    .put("departure", expected.toEpochMilli()).put("plannedDeparture", planned.toEpochMilli())
+                    .put("live", call.getBoolean("realtime")).put("group", expected.isBefore(first.plusSeconds(100)));
             if (call.getBoolean("realtime")) {
-                long delay = Duration.between(Instant.parse(call.getString("aimedArrivalTime")), arrival(call)).getSeconds();
-                row.put("delay", delay);
+                row.put("delay", Duration.between(planned, expected).getSeconds());
+            }
+            JSONObject quay = call.optJSONObject("quay");
+            JSONObject scheduled = call.optJSONObject("scheduledQuay");
+            String platform = str(quay, "publicCode");
+            if (!platform.isBlank()) {
+                row.put("platform", platform);
+                row.put("platformChanged", scheduled != null && !str(quay, "id").equals(str(scheduled, "id")));
             }
             if (i == 0) enrich(call, profile.stopName().split(", ", 2)[0], fetched, row);
             rows.put(row);
@@ -191,7 +201,7 @@ final class EnturClient {
         return result;
     }
 
-    private static Instant arrival(JSONObject call) { return Instant.parse(call.optString("expectedArrivalTime")); }
+    private static Instant departure(JSONObject call) { return Instant.parse(call.optString("expectedDepartureTime")); }
 
     private String key(JSONObject call) throws JSONException {
         JSONObject j = call.getJSONObject("serviceJourney");
