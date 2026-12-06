@@ -1,8 +1,8 @@
 # Bussblikk for Android
 
-**[↓ Last ned APK – Bussblikk 0.2.0-test](https://github.com/trondtorsoe/bussblikk/releases/download/v0.2.0-test/Bussblikk-0.2.0-test.apk)**
+**[↓ Last ned APK – Bussblikk 0.2.1](https://github.com/trondtorsoe/bussblikk/releases/download/v0.2.1/Bussblikk-0.2.1.apk)**
 
-For Android 12 eller nyere. Dette er en [testutgave](https://github.com/trondtorsoe/bussblikk/releases/tag/v0.2.0-test). Den er signert med en ny testnøkkel, så Android kan avvise den som oppdatering over versjon 0.1.0.
+For Android 12 eller nyere. Du kan installere 0.2.1 over 0.2.0-test og beholde reisene. Android kan avvise den som oppdatering over gamle Entur Sanntid 0.1.0, som brukte en annen signeringsnøkkel.
 
 <img src="app/src/main/res/drawable-nodpi/app_icon.png" alt="Bussblikk-ikonet med en gul buss og en klokke" width="160">
 
