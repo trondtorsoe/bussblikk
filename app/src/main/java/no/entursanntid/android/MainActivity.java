@@ -27,6 +27,7 @@ public final class MainActivity extends Activity {
     private final Map<String, TextView> homeDepartures = new LinkedHashMap<>();
     private final Set<String> loadingHome = new HashSet<>();
     private String activeId;
+    private boolean showAllTrips;
     private String loadingId;
     private static final int NEARBY_PERMISSION = 21;
     private CancellationSignal nearbyLocation;
@@ -102,9 +103,8 @@ public final class MainActivity extends Activity {
 
     private void render(String status) {
         homeDepartures.clear();
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundColor(PAPER);
+        Store.Profile profile = current();
+        boolean allTrips = profile == null && showAllTrips;
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(20), dp(24), dp(20), dp(24));
@@ -114,8 +114,16 @@ public final class MainActivity extends Activity {
             return i;
         };
         root.setOnApplyWindowInsetsListener(insets);
-        scroll.addView(root);
-        setContentView(scroll);
+        if (allTrips) {
+            root.setBackgroundColor(PAPER);
+            setContentView(root);
+        } else {
+            ScrollView scroll = new ScrollView(this);
+            scroll.setFillViewport(true);
+            scroll.setBackgroundColor(PAPER);
+            scroll.addView(root);
+            setContentView(scroll);
+        }
         root.requestApplyInsets();
 
         LinearLayout mast = new LinearLayout(this);
@@ -133,8 +141,9 @@ public final class MainActivity extends Activity {
         mast.addView(iconButton(R.drawable.ic_menu, "Meny", this::showMenu), iconSize());
         root.addView(mast);
 
-        Store.Profile profile = current();
-        if (profile == null) {
+        if (allTrips) {
+            renderAllTrips();
+        } else if (profile == null) {
             renderHome();
         } else {
             renderTrip(profile, status);
@@ -181,7 +190,7 @@ public final class MainActivity extends Activity {
         menu.setBackgroundDrawable(background);
         menu.setElevation(dp(8));
         menu.setOutsideTouchable(true);
-        if (activeId != null) {
+        if (activeId != null || showAllTrips) {
             addMenuItem(items, menu, android.R.drawable.ic_menu_revert, "Forside", this::showHome);
         }
         addMenuItem(items, menu, android.R.drawable.ic_menu_agenda, "Reiser", this::choose);
@@ -246,6 +255,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showHome() {
+        showAllTrips = false;
         activeId = null;
         render(null);
         refresh(false);
@@ -418,16 +428,37 @@ public final class MainActivity extends Activity {
     }
 
     private void choose() {
+        activeId = null;
+        showAllTrips = true;
+        handler.removeCallbacks(poll);
+        render(null);
+    }
+
+    private void renderAllTrips() {
         List<Store.Profile> all = store.profiles();
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), 0, dp(20), 0);
+        LinearLayout toolbar = new LinearLayout(this);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        toolbar.addView(text("Alle reiser", 20, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(toolbar);
 
         EditText query = new EditText(this);
         query.setSingleLine();
         query.setHint("Søk etter reisenavn eller stoppested");
         query.setInputType(InputType.TYPE_CLASS_TEXT);
-        content.addView(query);
+        query.setVisibility(View.GONE);
+        root.addView(query);
+        android.view.inputmethod.InputMethodManager keyboard = getSystemService(android.view.inputmethod.InputMethodManager.class);
+        toolbar.addView(iconButton(android.R.drawable.ic_menu_search, "Søk i reiser", v -> {
+            if (query.getVisibility() == View.VISIBLE) {
+                keyboard.hideSoftInputFromWindow(query.getWindowToken(), 0);
+                query.setText("");
+                query.setVisibility(View.GONE);
+            } else {
+                query.setVisibility(View.VISIBLE);
+                query.requestFocus();
+                query.post(() -> keyboard.showSoftInput(query, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT));
+            }
+        }), iconSize());
 
         ListView list = new ListView(this);
         TextView empty = text("Ingen lagrede reiser", 16, INK, false);
@@ -435,8 +466,7 @@ public final class MainActivity extends Activity {
         FrameLayout results = new FrameLayout(this);
         results.addView(list, new FrameLayout.LayoutParams(-1, -1));
         results.addView(empty, new FrameLayout.LayoutParams(-1, -1));
-        int maxHeight = Math.min(dp(420), getResources().getDisplayMetrics().heightPixels / 2);
-        content.addView(results, new LinearLayout.LayoutParams(-1, maxHeight));
+        root.addView(results, new LinearLayout.LayoutParams(-1, 0, 1));
         list.setEmptyView(empty);
 
         List<Store.Profile> filtered = new ArrayList<>();
@@ -464,16 +494,10 @@ public final class MainActivity extends Activity {
             @Override public void afterTextChanged(android.text.Editable text) { filter.run(); }
         });
 
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Lagrede reiser").setView(content)
-                .setNeutralButton("Ny reise", (d, i) -> search()).setNegativeButton("Lukk", null).create();
         list.setOnItemClickListener((parent, row, position, id) -> {
-            String trip = filtered.get(position).id();
-            dialog.dismiss();
-            openTrip(trip);
+            keyboard.hideSoftInputFromWindow(query.getWindowToken(), 0);
+            openTrip(filtered.get(position).id());
         });
-        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
-                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        dialog.show();
     }
 
     private void search() {
