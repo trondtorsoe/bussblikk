@@ -1,8 +1,8 @@
 # Bussblikk for Android
 
-**[↓ Last ned APK – Bussblikk 0.2.1](https://github.com/trondtorsoe/bussblikk/releases/download/v0.2.1/Bussblikk-0.2.1.apk)**
+**[↓ Last ned Bussblikk for Android](https://github.com/trondtorsoe/bussblikk/releases/latest)**
 
-For Android 12 eller nyere. Du kan installere 0.2.1 over 0.2.0-test og beholde reisene. Android kan avvise den som oppdatering over gamle Entur Sanntid 0.1.0, som brukte en annen signeringsnøkkel.
+Åpne APK-filen under **Assets** på utgivelsessiden. Krever Android 12 eller nyere.
 
 <img src="app/src/main/res/drawable-nodpi/app_icon.png" alt="Bussblikk-ikonet med en gul buss og en klokke" width="160">
 
@@ -30,13 +30,13 @@ Bruk JDK 17 eller nyere og Android SDK med API 35.
 ./gradlew assembleDebug
 ```
 
-APK-en fra Gradle ligger i `app/build/outputs/apk/debug/`. Versjon 0.1.0 er et testbygg. Det omfatter tidsstyrt reisebytte, lokal lagring av reiser og sist hentede tavle. GPS-basert reisebytte og forsinkelsesgraf er ute av første bygg.
+APK-en fra Gradle ligger i `app/build/outputs/apk/debug/`.
 
 [Home Assistant-integrasjonen](https://github.com/trondtorsoe/sanntid-buss---ha-integrasjon) har eget repo. Inneholder data under [Norsk lisens for offentlige data (NLOD)](https://data.norge.no/nlod/no/2.0) tilgjengeliggjort av [Entur AS](https://developer.entur.no/apis/open). Applikasjonen filtrerer avganger og beregner forsinkelse fra dataene.
 
 
 ## Appoppdateringer
 
-Bussblikk sjekker etter en nyere, stabil GitHub-utgivelse i bakgrunnen når appen åpnes. Fra appversjon 0.2.0 får brukeren spørsmål om å laste ned en nyere APK når den er tilgjengelig.
+Bussblikk sjekker etter en nyere, stabil GitHub-utgivelse i bakgrunnen når appen åpnes. Appen spør om du vil laste ned en nyere APK når den er tilgjengelig.
 
-Publiser utgivelsen med en tagg på formen `v0.2.1` og last opp APK-en som `Bussblikk-0.2.1.apk`. Taggen og APK-filnavnet må stemme med appens `versionName`. Øk også `versionCode` og bruk samme app-ID og signeringsnøkkel som i den installerte versjonen.
+Publiser utgivelsen med en tagg på formen `vX.Y.Z` og last opp APK-en som `Bussblikk-X.Y.Z.apk`. Taggen og APK-filnavnet må stemme med appens `versionName`. Øk også `versionCode` og bruk samme app-ID og signeringsnøkkel som i den installerte versjonen.

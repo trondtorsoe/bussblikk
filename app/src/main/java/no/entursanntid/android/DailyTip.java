@@ -25,15 +25,15 @@ final class DailyTip {
         data = context.getSharedPreferences("daily_tip", Context.MODE_PRIVATE);
     }
 
-    String today() {
-        long day = LocalDate.now().toEpochDay();
-        long start = data.getLong("first_day", day);
-        if (!data.contains("first_day")) data.edit().putLong("first_day", start).apply();
+    String next() {
         List<String> tips = new ArrayList<>(BUILT_IN);
         for (String tip : data.getString("tips", "").split("\\R")) {
             if (!tip.isBlank() && !tips.contains(tip)) tips.add(tip);
         }
-        return tips.get((int) Math.floorMod(day - start, (long) tips.size()));
+        int previous = tips.indexOf(data.getString("last_tip", ""));
+        String tip = tips.get((previous + 1) % tips.size());
+        data.edit().putString("last_tip", tip).apply();
+        return tip;
     }
 
     boolean refresh() {

@@ -139,9 +139,9 @@ public final class MainActivity extends Activity {
         DailyTip tips = new DailyTip(this);
         String about = "Bussblikk er en gave til verden fra Trond Torsøe.\n\n"
                 + "Bussblikk er en uavhengig app. Sanntidsdata leveres av Entur AS (NLOD)." + version;
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this)
                 .setTitle("Om Bussblikk")
-                .setMessage(about + "\n\nVisste du at …?\n" + tips.today())
+                .setMessage(about + "\n\nVisste du at …?\n" + tips.next())
                 .setNegativeButton("Lukk", null)
                 .setPositiveButton("Åpne GitHub", (clicked, which) -> {
                     Uri project = Uri.parse("https://github.com/trondtorsoe/bussblikk");
@@ -151,13 +151,16 @@ public final class MainActivity extends Activity {
                         toast("Ingen nettleser kan åpne GitHub");
                     }
                 }).show();
-        io.execute(() -> {
-            if (tips.refresh()) runOnUiThread(() -> {
-                if (!isDestroyed() && dialog.isShowing()) {
-                    dialog.setMessage(about + "\n\nVisste du at …?\n" + tips.today());
-                }
-            });
-        });
+        io.execute(tips::refresh);
+    }
+
+    private void shareApp() {
+        Intent share = new Intent(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, "Bussblikk for Android")
+                .putExtra(Intent.EXTRA_TEXT, "Bussblikk viser buss- og togavganger på Android-startskjermen.\n"
+                        + "Last ned: https://github.com/trondtorsoe/bussblikk/releases/latest");
+        startActivity(Intent.createChooser(share, "Del Bussblikk"));
     }
 
     private void showMenu(View anchor) {
@@ -180,6 +183,7 @@ public final class MainActivity extends Activity {
         }
         addMenuItem(items, menu, android.R.drawable.ic_menu_agenda, "Reiser", this::choose);
         addMenuItem(items, menu, android.R.drawable.ic_input_add, "Ny reise", this::search);
+        addMenuItem(items, menu, android.R.drawable.ic_menu_share, "Del appen", this::shareApp);
         addMenuItem(items, menu, android.R.drawable.ic_menu_info_details, "Om Bussblikk", this::showAbout);
         menu.showAsDropDown(anchor, 0, dp(4), Gravity.END);
     }
