@@ -4,6 +4,8 @@
 
 For Android 12 eller nyere. Dette er en [testutgave](https://github.com/trondtorsoe/bussblikk/releases/tag/v0.2.0-test). Den er signert med en ny testnøkkel, så Android kan avvise den som oppdatering over versjon 0.1.0.
 
+<img src="app/src/main/res/drawable-nodpi/app_icon.png" alt="Bussblikk-ikonet med en gul buss og en klokke" width="160">
+
 Bussblikk er en gave til verden fra Trond Torsøe. Bussblikk er en uavhengig app. Sanntidsdata leveres av Entur.
 
 **Én widget for tur og retur.** Se avgangene på Android-startskjermen. Sett for eksempel reisen til jobb før klokka 15 og reisen hjem fra klokka 15. I appen lager du reisene og kan også åpne avgangstavlen. Reiseoppsettet lagres på enheten.
