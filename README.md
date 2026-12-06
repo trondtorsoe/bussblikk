@@ -27,3 +27,10 @@ Bruk JDK 17 eller nyere og Android SDK med API 35.
 APK-en fra Gradle ligger i `app/build/outputs/apk/debug/`. Versjon 0.1.0 er et testbygg. Det omfatter tidsstyrt reisebytte, lokal lagring av reiser og sist hentede tavle. GPS-basert reisebytte og forsinkelsesgraf er ute av første bygg.
 
 [Home Assistant-integrasjonen](https://github.com/trondtorsoe/sanntid-buss---ha-integrasjon) har eget repo. Inneholder data under [Norsk lisens for offentlige data (NLOD)](https://data.norge.no/nlod/no/2.0) tilgjengeliggjort av [Entur AS](https://developer.entur.no/apis/open). Applikasjonen filtrerer avganger og beregner forsinkelse fra dataene.
+
+
+## Appoppdateringer
+
+Bussblikk sjekker etter en nyere, stabil GitHub-utgivelse i bakgrunnen når appen åpnes. Fra appversjon 0.1.1 får brukeren spørsmål om å laste ned en nyere APK når den er tilgjengelig.
+
+Publiser utgivelsen med en tagg på formen `v0.1.2` og last opp APK-en som `Bussblikk-0.1.2.apk`. Taggen og APK-filnavnet må stemme med appens `versionName`. Øk også `versionCode` og bruk samme app-ID og signeringsnøkkel som i den installerte versjonen.

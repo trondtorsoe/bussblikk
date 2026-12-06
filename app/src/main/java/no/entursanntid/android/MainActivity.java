@@ -24,11 +24,20 @@ public final class MainActivity extends Activity {
     private String activeId;
     private String loadingId;
     private boolean visible;
+    private boolean checkingForUpdate;
+    private long nextUpdateCheck;
+    private String offeredVersion;
+    private String installedVersion;
     private final Runnable poll = () -> refresh(false);
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         store = new Store(this);
+        try {
+            installedVersion = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+            installedVersion = null;
+        }
         getWindow().setDecorFitsSystemWindows(false);
         activeId = getIntent().getStringExtra("profile");
         openMap(getIntent().getStringExtra(DeparturesWidget.MAP));
@@ -39,6 +48,7 @@ public final class MainActivity extends Activity {
         super.onStart();
         visible = true;
         refresh(false);
+        checkForUpdate();
     }
 
     @Override protected void onStop() {
@@ -50,6 +60,32 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         io.shutdownNow();
         super.onDestroy();
+    }
+
+    private void checkForUpdate() {
+        if (installedVersion == null || checkingForUpdate || SystemClock.elapsedRealtime() < nextUpdateCheck) return;
+        checkingForUpdate = true;
+        io.execute(() -> {
+            ReleaseUpdate update = ReleaseUpdate.find(installedVersion);
+            runOnUiThread(() -> {
+                checkingForUpdate = false;
+                if (!visible || isFinishing() || isDestroyed()) return;
+                nextUpdateCheck = SystemClock.elapsedRealtime() + 300_000;
+                if (update == null || update.version().equals(offeredVersion)) return;
+                offeredVersion = update.version();
+                new AlertDialog.Builder(this)
+                        .setTitle("Bussblikk " + update.version() + " er tilgjengelig")
+                        .setMessage("Vil du laste ned oppdateringen fra GitHub?")
+                        .setNegativeButton("Senere", null)
+                        .setPositiveButton("Last ned", (dialog, which) -> {
+                            try {
+                                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl())));
+                            } catch (ActivityNotFoundException error) {
+                                toast("Ingen nettleser kan åpne nedlastingen");
+                            }
+                        }).show();
+            });
+        });
     }
 
     private Store.Profile current() {
@@ -89,7 +125,8 @@ public final class MainActivity extends Activity {
         } else {
             renderTrip(profile, status);
         }
-        TextView about = text("Bussblikk er en uavhengig app utviklet av Trond Torsøe.\nSanntidsdata leveres av Entur AS (NLOD).\nVersjon 0.1.0",12,INK,false);
+        TextView about = text("Bussblikk er en uavhengig app utviklet av Trond Torsøe.\nSanntidsdata leveres av Entur AS (NLOD)."
+                + (installedVersion == null ? "" : "\nVersjon " + installedVersion),12,INK,false);
         about.setPadding(0,dp(17),0,0);
         root.addView(about);
     }
