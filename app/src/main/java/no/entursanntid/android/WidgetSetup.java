@@ -48,10 +48,6 @@ public final class WidgetSetup extends Activity {
             change.setText(time[0].toString());
         }, time[0].getHour(),time[0].getMinute(),true).show());
         list.addView(change);
-        CheckBox hide = new CheckBox(this);
-        hide.setText("Skjul avganger når dataene er eldre enn 2 minutter");
-        hide.setChecked(old != null && old.hide());
-        list.addView(hide);
         if (old != null) for (int i=0; i<profiles.size(); i++) {
             if (profiles.get(i).id().equals(old.first())) first.setSelection(i);
             if (profiles.get(i).id().equals(old.second())) second.setSelection(i+1);
@@ -64,8 +60,7 @@ public final class WidgetSetup extends Activity {
                 String before = profiles.get(first.getSelectedItemPosition()).id();
                 int after = second.getSelectedItemPosition();
                 store.schedule(id, new Store.Schedule(before, after == 0 ? "" : profiles.get(after-1).id(),
-                        time[0], hide.isChecked()));
-                DeparturesWidget.draw(this,id,null);
+                        time[0]));
                 WidgetRefresh.request(this,id);
                 setResult(RESULT_OK,new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id));
                 finish();

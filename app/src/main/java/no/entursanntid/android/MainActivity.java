@@ -43,6 +43,11 @@ public final class MainActivity extends Activity {
     private long nextUpdateCheck;
     private String offeredVersion;
     private String installedVersion;
+    private ReleaseUpdate pendingUpdate;
+    private boolean downloadingUpdate;
+    private static final int INSTALL_PERMISSION = 23;
+    private static final String WIDGET_INFO = "Én widget for tur og retur";
+    private static final String WIDGET_GUIDE = "Legg til Bussblikk på Android-startskjermen. Velg to reiser i widgetoppsettet og når widgeten skal bytte, for eksempel til hjemreisen kl. 15.00.";
     private final Runnable poll = () -> refresh(false);
 
     @Override public void onCreate(Bundle state) {
@@ -88,21 +93,70 @@ public final class MainActivity extends Activity {
                 checkingForUpdate = false;
                 if (!visible || isFinishing() || isDestroyed()) return;
                 nextUpdateCheck = SystemClock.elapsedRealtime() + 300_000;
-                if (update == null || update.version().equals(offeredVersion)) return;
+                if (update == null || downloadingUpdate || update.version().equals(offeredVersion)) return;
                 offeredVersion = update.version();
                 new AlertDialog.Builder(this)
                         .setTitle("Bussblikk " + update.version() + " er tilgjengelig")
-                        .setMessage("Vil du laste ned oppdateringen fra GitHub?")
+                        .setMessage("Vil du oppdatere Bussblikk nå?")
                         .setNegativeButton("Senere", null)
-                        .setPositiveButton("Last ned", (dialog, which) -> {
-                            try {
-                                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl())));
-                            } catch (ActivityNotFoundException error) {
-                                toast("Ingen nettleser kan åpne nedlastingen");
-                            }
-                        }).show();
+                        .setPositiveButton("Oppdater", (dialog, which) -> updateApp(update)).show();
             });
         });
+    }
+
+    private void updateApp(ReleaseUpdate update) {
+        if (downloadingUpdate) return;
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            pendingUpdate = update;
+            try {
+                startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.fromParts("package", getPackageName(), null)), INSTALL_PERMISSION);
+            } catch (ActivityNotFoundException error) {
+                pendingUpdate = null;
+                offeredVersion = null;
+                toast("Kunne ikke åpne tillatelsen for appinstallasjon");
+            }
+            return;
+        }
+        downloadingUpdate = true;
+        AlertDialog progress = new AlertDialog.Builder(this).setMessage("Laster ned Bussblikk …")
+                .setCancelable(false).show();
+        io.execute(() -> {
+            Intent installer = null;
+            try {
+                installer = UpdateApk.download(this, update);
+            } catch (java.io.IOException | SecurityException error) {
+                android.util.Log.w("Bussblikk", "Oppdateringen kunne ikke lastes ned", error);
+            }
+            Intent result = installer;
+            runOnUiThread(() -> {
+                downloadingUpdate = false;
+                if (isDestroyed() || isFinishing()) return;
+                progress.dismiss();
+                offeredVersion = null;
+                if (result == null) {
+                    toast("Kunne ikke laste ned oppdateringen. Prøv igjen senere.");
+                    return;
+                }
+                try {
+                    startActivity(result);
+                } catch (ActivityNotFoundException | SecurityException error) {
+                    toast("Kunne ikke åpne Androids installasjonsdialog");
+                }
+            });
+        });
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != INSTALL_PERMISSION || pendingUpdate == null) return;
+        ReleaseUpdate update = pendingUpdate;
+        pendingUpdate = null;
+        if (getPackageManager().canRequestPackageInstalls()) updateApp(update);
+        else {
+            offeredVersion = null;
+            toast("Tillat installasjon fra Bussblikk for å oppdatere i appen");
+        }
     }
 
     private Store.Profile current() {
@@ -171,7 +225,7 @@ public final class MainActivity extends Activity {
                 + "Bussblikk er en uavhengig app. Sanntidsdata leveres av Entur AS (NLOD)." + version;
         new AlertDialog.Builder(this)
                 .setTitle("Om Bussblikk")
-                .setMessage(about + "\n\nVisste du at …?\n" + tips.next())
+                .setMessage(about + "\n\n" + WIDGET_INFO + "\n" + WIDGET_GUIDE + "\n\nVisste du at …?\n" + tips.next())
                 .setNegativeButton("Lukk", null)
                 .setPositiveButton("Åpne GitHub", (clicked, which) -> {
                     Uri project = Uri.parse("https://github.com/trondtorsoe/bussblikk");
@@ -244,8 +298,23 @@ public final class MainActivity extends Activity {
             welcome.addView(arrow, new LinearLayout.LayoutParams(dp(48), -2));
             root.addView(welcome);
         }
-        root.addView(text("Én widget for tur og retur", 18, INK, true));
-        root.addView(text("Legg til Bussblikk på Android-startskjermen. Velg to reiser i widgetoppsettet og når widgeten skal bytte, for eksempel til hjemreisen kl. 15.00.", 14, INK, false));
+        if (!store.widgetGuideDismissed()) {
+            LinearLayout guide = new LinearLayout(this);
+            guide.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout heading = new LinearLayout(this);
+            heading.setGravity(Gravity.CENTER_VERTICAL);
+            heading.addView(text(WIDGET_INFO, 18, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
+            Button close = button("×", v -> {
+                store.dismissWidgetGuide();
+                root.removeView(guide);
+            });
+            setBorderlessBackground(close);
+            close.setContentDescription("Lukk widgetinformasjon");
+            heading.addView(close, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            guide.addView(heading);
+            guide.addView(text(WIDGET_GUIDE, 14, INK, false));
+            root.addView(guide);
+        }
         boolean hasPinnedTrip = false;
         for (Store.Profile profile : all) {
             if (!profile.showOnHome()) continue;
@@ -438,7 +507,7 @@ public final class MainActivity extends Activity {
     private void redrawWidgets() {
         AppWidgetManager manager = AppWidgetManager.getInstance(this);
         for (int id : manager.getAppWidgetIds(new ComponentName(this,DeparturesWidget.class)))
-            DeparturesWidget.draw(this,id,null);
+            DeparturesWidget.draw(this, id);
     }
 
     private void choose() {

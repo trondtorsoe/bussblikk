@@ -20,7 +20,6 @@ public final class DeparturesWidget extends AppWidgetProvider {
 
     @Override public void onUpdate(Context c, AppWidgetManager manager, int[] ids) {
         for (int id : ids) {
-            draw(c, id, null);
             WidgetRefresh.request(c, id);
         }
     }
@@ -29,12 +28,12 @@ public final class DeparturesWidget extends AppWidgetProvider {
         String action = intent.getAction();
         int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
         if (id != -1 && REFRESH.equals(action)) {
-            draw(c, id, "Henter fra Entur …");
             WidgetRefresh.request(c, id);
+        } else if (id != -1 && WidgetRefresh.TIMEOUT.equals(action)) {
+            WidgetRefresh.timeout(c, id);
         } else if (id != -1 && EXPIRE.equals(action)) {
-            draw(c, id, null);
+            draw(c, id);
         } else if (id != -1 && SWITCH.equals(action)) {
-            draw(c, id, null);
             WidgetRefresh.request(c, id);
         } else super.onReceive(c, intent);
     }
@@ -61,7 +60,7 @@ public final class DeparturesWidget extends AppWidgetProvider {
         return PendingIntent.getBroadcast(c, id, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    static void draw(Context c, int id, String notice) {
+    static void draw(Context c, int id) {
         Store store = new Store(c);
         Store.Schedule schedule = store.schedule(id);
         if (schedule == null) return;
@@ -90,7 +89,7 @@ public final class DeparturesWidget extends AppWidgetProvider {
         RemoteViews.RemoteCollectionItems.Builder items = new RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1);
         JSONArray rows = board == null ? null : board.optJSONArray("rows");
         int visibleRows = 0;
-        if (rows != null && (!stale || !schedule.hide())) {
+        if (rows != null) {
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject item = rows.optJSONObject(i);
                 if (item == null) continue;
@@ -115,12 +114,13 @@ public final class DeparturesWidget extends AppWidgetProvider {
                 visibleRows++;
             }
         }
-        String status = notice;
+        String status = store.widgetError(id);
+        long request = store.widgetRequest(id);
+        if (request > 0) status = WidgetRefresh.expired(request) ? WidgetRefresh.TIMED_OUT : "Henter fra Entur …";
         if (status == null) {
             if (profile == null) status = "Velg en lagret reise";
             else if (fetched <= 0) status = "Trykk ↻ for å hente avganger";
-            else if (stale && schedule.hide()) status = "Gamle avganger er skjult · trykk ↻";
-            else if (visibleRows == 0) status = "Ingen kommende avganger";
+            else if (visibleRows == 0) status = "Ingen avganger funnet";
             else if (stale) status = "Viser gamle data · trykk ↻";
         }
         view.setViewVisibility(R.id.status, status == null ? View.GONE : View.VISIBLE);

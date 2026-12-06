@@ -16,7 +16,7 @@ Bussblikk er en gave til verden fra Trond Torsøe. Bussblikk er en uavhengig app
 2. Velg linjer og retninger. Gi reisen et navn, velg eventuelt en felles destinasjonstekst og sett tidsvindu i minutter.
 3. Hold fingeren på en ledig plass på Android-startskjermen, åpne **Widgeter** og legg til **Bussblikk**.
 4. Velg en lagret reise. Hvis du vil vise en annen reise senere på dagen, velger du også den og setter byttetiden. Ved midnatt starter første reise på nytt. Klokkeslettet følger telefonens tidssone.
-5. Trykk **↻** for å hente ferske avganger. Vanlige oppdateringer, reisebytte og nedtoning kan bli forsinket av Android i bakgrunnen. Widgeten viser klokkeslett og tiden siden siste vellykkede henting. Den gir egne meldinger ved mislykket oppdatering og når det ikke finnes kommende avganger. Etter to minutter dempes gamle rader når widgeten får oppdatere. Du kan også velge å skjule dem.
+5. Trykk **↻** for å hente ferske avganger. Vanlige oppdateringer, reisebytte og nedtoning kan bli forsinket av Android i bakgrunnen. Widgeten viser klokkeslett og tiden siden siste vellykkede henting. Den gir egne meldinger ved mislykket oppdatering og når det ikke finnes kommende avganger. Etter to minutter dempes gamle rader når widgeten får oppdatere. De sist hentede avgangene beholdes hvis en ny henting mislykkes.
 
 Velg **Vis på forsiden** når du oppretter eller redigerer en reise. Alle lagrede reiser er tilgjengelige under **Reiser** i menyen.
 
@@ -37,6 +37,6 @@ APK-en fra Gradle ligger i `app/build/outputs/apk/debug/`.
 
 ## Appoppdateringer
 
-Bussblikk sjekker etter en nyere, stabil GitHub-utgivelse i bakgrunnen når appen åpnes. Appen spør om du vil laste ned en nyere APK når den er tilgjengelig.
+Bussblikk sjekker etter en nyere, stabil GitHub-utgivelse i bakgrunnen når appen åpnes. Når en ny versjon er tilgjengelig, kan du trykke **Oppdater**. Bussblikk laster ned APK-en og åpner Androids installasjonsdialog. Første gang kan Android be deg om å tillate installasjon fra Bussblikk.
 
 Publiser utgivelsen med en tagg på formen `vX.Y.Z` og last opp APK-en som `Bussblikk-X.Y.Z.apk`. Taggen og APK-filnavnet må stemme med appens `versionName`. Øk også `versionCode` og bruk samme app-ID og signeringsnøkkel som i den installerte versjonen.

@@ -9,7 +9,7 @@ import java.util.*;
 final class Store {
     record Profile(String id, String title, String stop, String stopName, JSONArray lines,
                    String destination, int minutes, boolean showOnHome) {}
-    record Schedule(String first, String second, LocalTime change, boolean hide) {
+    record Schedule(String first, String second, LocalTime change) {
         String active(LocalTime now) {
             return !second.isEmpty() && BoardRules.afternoon(now, change) ? second : first;
         }
@@ -72,16 +72,32 @@ final class Store {
         JSONObject j = read("widget_" + widget);
         if (j == null) return null;
         return new Schedule(j.optString("first"), j.optString("second"),
-                LocalTime.parse(j.optString("change", "12:00")), j.optBoolean("hide"));
+                LocalTime.parse(j.optString("change", "12:00")));
     }
 
     void schedule(int widget, Schedule schedule) throws JSONException {
         JSONObject j = new JSONObject().put("first", schedule.first()).put("second", schedule.second())
-                .put("change", schedule.change().toString()).put("hide", schedule.hide());
+                .put("change", schedule.change().toString());
         data.edit().putString("widget_" + widget, j.toString()).apply();
     }
 
-    void removeWidget(int widget) { data.edit().remove("widget_" + widget).apply(); }
+    boolean widgetGuideDismissed() { return data.getBoolean("widgetGuideDismissed", false); }
+
+    void dismissWidgetGuide() { data.edit().putBoolean("widgetGuideDismissed", true).apply(); }
+
+    long widgetRequest(int widget) { return data.getLong("widget_request_" + widget, 0); }
+
+    String widgetError(int widget) { return data.getString("widget_error_" + widget, null); }
+
+    void widgetRefreshState(int widget, long request, String error) {
+        data.edit().putLong("widget_request_" + widget, request)
+                .putString("widget_error_" + widget, error).apply();
+    }
+
+    void removeWidget(int widget) {
+        data.edit().remove("widget_" + widget).remove("widget_request_" + widget)
+                .remove("widget_error_" + widget).apply();
+    }
 
     private JSONObject read(String key) {
         String raw = data.getString(key, null);
