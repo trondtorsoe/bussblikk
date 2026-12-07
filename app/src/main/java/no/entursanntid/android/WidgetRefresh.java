@@ -13,8 +13,8 @@ import org.json.JSONObject;
 
 public final class WidgetRefresh extends JobService {
     static final String TIMEOUT = "no.entursanntid.android.REFRESH_TIMEOUT";
-    static final String TIMED_OUT = "Entur brukte for lang tid · trykk ↻";
-    private static final long TIMEOUT_MS = 35_000;
+    static final String TIMED_OUT = "Fikk ikke svar fra Entur i tide · trykk ↻";
+    private static final long TIMEOUT_MS = 15_000;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newFixedThreadPool(2);
     private final Map<JobParameters, Future<?>> running = new HashMap<>();
@@ -45,7 +45,7 @@ public final class WidgetRefresh extends JobService {
         DeparturesWidget.draw(context, widget);
         Context app = context.getApplicationContext();
         MAIN.postDelayed(() -> timeout(app, widget), TIMEOUT_MS);
-        app.getSystemService(AlarmManager.class).set(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+        app.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
                 SystemClock.elapsedRealtime() + TIMEOUT_MS, DeparturesWidget.event(app, widget, TIMEOUT));
     }
 
@@ -109,8 +109,12 @@ public final class WidgetRefresh extends JobService {
                 if (running.remove(job) == null) return;
                 try {
                     if (store.widgetRequest(widget) == request) {
-                        if (result != null) store.saveBoard(profile.id(), result);
-                        complete(this, widget, request, notice);
+                        if (expired(request)) {
+                            complete(this, widget, request, TIMED_OUT);
+                        } else {
+                            if (result != null) store.saveBoard(profile.id(), result);
+                            complete(this, widget, request, notice);
+                        }
                         Store.Schedule current = store.schedule(widget);
                         if (current != null && !profile.id().equals(DeparturesWidget.active(current))) {
                             request(this, widget);

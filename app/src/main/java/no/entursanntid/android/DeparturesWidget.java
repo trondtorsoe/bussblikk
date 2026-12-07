@@ -89,11 +89,16 @@ public final class DeparturesWidget extends AppWidgetProvider {
         RemoteViews.RemoteCollectionItems.Builder items = new RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1);
         JSONArray rows = board == null ? null : board.optJSONArray("rows");
         int visibleRows = 0;
+        long nextRedraw = stale ? Long.MAX_VALUE : fetched + FRESH_MS;
         if (rows != null) {
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject item = rows.optJSONObject(i);
                 if (item == null) continue;
-                if (!stale && departureMillis(item) < now) continue;
+                long departure = departureMillis(item);
+                if (departure <= now) continue;
+                nextRedraw = Math.min(nextRedraw, departure);
+                long minutes = (departure - now + 59_999) / 60_000;
+                if (!stale) nextRedraw = Math.min(nextRedraw, departure - (minutes - 1) * 60_000);
                 RemoteViews row = new RemoteViews(c.getPackageName(), R.layout.widget_row);
                 int primary = stale ? 0xff9AA8B4 : 0xffFFF8E7;
                 int secondary = stale ? 0xff9AA8B4 : 0xffBDD0DA;
@@ -103,8 +108,8 @@ public final class DeparturesWidget extends AppWidgetProvider {
                 row.setTextColor(R.id.map, 0xffFFCB60);
                 row.setTextViewText(R.id.route, item.optString("label"));
                 row.setTextViewText(R.id.detail, detail(item));
-                row.setTextViewText(R.id.time, departureLabel(departureMillis(item))
-                        + (stale ? "" : "\n" + Math.max(0, (departureMillis(item) - now + 59999) / 60000) + " min"));
+                row.setTextViewText(R.id.time, departureLabel(departure)
+                        + (stale ? "" : "\n" + minutes + " min"));
                 row.setOnClickFillInIntent(R.id.row, new Intent().putExtra("profile", profile.id()));
                 String map = item.optString("map");
                 row.setViewVisibility(R.id.map, !stale && !map.isEmpty() ? View.VISIBLE : View.GONE);
@@ -120,7 +125,7 @@ public final class DeparturesWidget extends AppWidgetProvider {
         if (status == null) {
             if (profile == null) status = "Velg en lagret reise";
             else if (fetched <= 0) status = "Trykk ↻ for å hente avganger";
-            else if (visibleRows == 0) status = "Ingen avganger funnet";
+            else if (visibleRows == 0) status = "Ingen kommende avganger · trykk ↻";
             else if (stale) status = "Viser gamle data · trykk ↻";
         }
         view.setViewVisibility(R.id.status, status == null ? View.GONE : View.VISIBLE);
@@ -129,8 +134,10 @@ public final class DeparturesWidget extends AppWidgetProvider {
         AppWidgetManager.getInstance(c).updateAppWidget(id, view);
 
         AlarmManager alarm = c.getSystemService(AlarmManager.class);
-        if (!stale) alarm.set(AlarmManager.ELAPSED_REALTIME,
-                SystemClock.elapsedRealtime() + Math.max(1, fetched + FRESH_MS - now), event(c, id, EXPIRE));
+        PendingIntent expiry = event(c, id, EXPIRE);
+        if (nextRedraw == Long.MAX_VALUE) alarm.cancel(expiry);
+        else alarm.set(AlarmManager.ELAPSED_REALTIME,
+                SystemClock.elapsedRealtime() + Math.max(1, nextRedraw - System.currentTimeMillis()), expiry);
         if (!schedule.second().isEmpty()) {
             ZonedDateTime local = ZonedDateTime.now();
             ZonedDateTime change = local.toLocalDate().atTime(schedule.change()).atZone(local.getZone());

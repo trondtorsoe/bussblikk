@@ -39,4 +39,6 @@ APK-en fra Gradle ligger i `app/build/outputs/apk/debug/`.
 
 Bussblikk sjekker etter en nyere, stabil GitHub-utgivelse i bakgrunnen når appen åpnes. Når en ny versjon er tilgjengelig, kan du trykke **Oppdater**. Bussblikk laster ned APK-en og åpner Androids installasjonsdialog. Første gang kan Android be deg om å tillate installasjon fra Bussblikk.
 
+Når det bes om en ny Bussblikk-versjon, inkluderer leveransen bygging, signering og publisering av APK-en som nyeste stabile GitHub-utgivelse. Kontroller at oppdateringssjekken finner APK-en via GitHubs nyeste utgivelse.
+
 Publiser utgivelsen med en tagg på formen `vX.Y.Z` og last opp APK-en som `Bussblikk-X.Y.Z.apk`. Taggen og APK-filnavnet må stemme med appens `versionName`. Øk også `versionCode` og bruk samme app-ID og signeringsnøkkel som i den installerte versjonen.
